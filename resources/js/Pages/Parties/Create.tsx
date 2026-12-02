@@ -1,4 +1,7 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
+import AppLayout from '../../Layouts/AppLayout';
+import { UploadIcon } from '../../Components/Icons';
+import { ButtonLink, PageHeader } from '../../Components/ui';
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 
 interface PartyForm {
@@ -22,8 +25,36 @@ interface PartyForm {
     credit_limit: string;
 }
 
+interface GstinResult {
+    ok: boolean;
+    message?: string;
+    details?: {
+        gstin: string;
+        pan: string;
+        state_code: string;
+        state: string | null;
+        legal_name: string | null;
+        trade_name: string | null;
+        address: string | null;
+        pincode: string | null;
+        status: string | null;
+        source: 'gst' | 'gstin';
+        sample?: boolean;
+    };
+}
+
+type LookupTone = 'loading' | 'success' | 'info' | 'error';
+
+const LOOKUP_TONES: Record<LookupTone, string> = {
+    loading: 'text-muted',
+    success: 'font-medium text-success',
+    info: 'text-gold-800',
+    error: 'font-medium text-danger',
+};
+
 export default function CreateParty() {
     const [sameAsBilling, setSameAsBilling] = useState(true);
+    const [lookup, setLookup] = useState<{ tone: LookupTone; message: string } | null>(null);
 
     const {
         data,
@@ -77,996 +108,735 @@ export default function CreateParty() {
         });
     };
 
-    const getGstinDetails = () => {
+    const getGstinDetails = async () => {
         const gstin = data.gstin.trim().toUpperCase();
-
         setData('gstin', gstin);
 
         if (gstin.length !== 15) {
+            setLookup({ tone: 'error', message: 'Enter the full 15-character GSTIN first.' });
             return;
         }
 
-        /*
-         * GST API integration can be added here later.
-         *
-         * Example:
-         *
-         * router.post('/parties/gstin-details', {
-         *     gstin
-         * });
-         */
+        setLookup({ tone: 'loading', message: 'Fetching details…' });
+
+        try {
+            const response = await fetch(`/parties/gstin/${encodeURIComponent(gstin)}`, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            });
+            const result: GstinResult = await response.json().catch(() => ({ ok: false }));
+
+            if (!result.ok || !result.details) {
+                setLookup({ tone: 'error', message: result.message ?? 'Could not fetch details for this GSTIN.' });
+                return;
+            }
+
+            const d = result.details;
+            const name = d.trade_name || d.legal_name;
+            const address = [d.address, d.state, d.pincode].filter(Boolean).join(', ');
+
+            setData((prev) => ({
+                ...prev,
+                gstin,
+                party_name: name ?? prev.party_name,
+                pan_number: d.pan || prev.pan_number,
+                billing_address: d.address ? address : prev.billing_address,
+            }));
+
+            const found = [name && 'name', d.address && 'address', 'PAN', d.state && 'state'].filter(Boolean).join(', ');
+            setLookup({
+                tone: d.source === 'gst' && !d.sample ? 'success' : 'info',
+                message:
+                    result.message ??
+                    `Filled ${found}.${d.status ? ` GST status: ${d.status}.` : ''}${d.state && !d.address ? ` State: ${d.state}.` : ''}`,
+            });
+        } catch {
+            setLookup({ tone: 'error', message: 'Could not reach the server. Please try again.' });
+        }
     };
 
     return (
-        <>
-            <Head title="Create Party" />
+        <AppLayout title="Create Party" breadcrumb="Create Party">
 
-            <div className="flex min-h-screen bg-[#F5F7FA]">
-
-                {/* =====================================================
-                    SIDEBAR
-                ====================================================== */}
-
-                <Sidebar />
-
-                {/* =====================================================
-                    MAIN
-                ====================================================== */}
-
-                <div className="flex min-w-0 flex-1 flex-col">
-
-                    {/* Header */}
-
-                    <header className="flex h-[66px] shrink-0 items-center justify-between border-b border-[#E2E8F0] bg-white px-5 sm:px-7">
-
-                        <div className="flex items-center gap-3">
-
-                            <button
-                                type="button"
-                                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
-                            >
-                                <MenuIcon />
-                            </button>
-
-                            <div className="rounded-md bg-[#405B68] px-3 py-2 text-sm font-semibold text-white">
-                                R N DISTRIBUTOR
-                            </div>
-
-                            <span className="text-slate-400">
-                                /
-                            </span>
-
-                            <span className="text-sm font-medium text-[#475569]">
-                                Create Party
-                            </span>
-
-                        </div>
-
-                        <div className="flex items-center gap-3">
-
-                            <button
-                                type="button"
-                                className="hidden rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm text-[#475569] transition hover:bg-[#F8FAFC] sm:flex"
-                            >
-                                Party Settings
-                                <SettingsIcon />
-                            </button>
-
-                            <Link
-                                href="/parties"
-                                className="hidden rounded-lg border border-[#527D8A] px-5 py-2 text-sm font-semibold text-[#527D8A] transition hover:bg-[#F1F6F8] sm:block"
-                            >
-                                Cancel
-                            </Link>
-
-                            <button
-                                form="party-form"
-                                type="submit"
-                                disabled={processing}
-                                className="
-                                    rounded-lg
-                                    bg-[#527D8A]
-                                    px-7 py-2
-                                    text-sm font-semibold
-                                    text-white
-                                    transition
-                                    hover:bg-[#456B77]
-                                    disabled:cursor-not-allowed
-                                    disabled:opacity-60
-                                "
-                            >
-                                {processing ? 'Saving...' : 'Save'}
-                            </button>
-
-                        </div>
-
-                    </header>
-
-                    {/* =====================================================
-                        FORM CONTENT
-                    ====================================================== */}
-
-                    <main className="flex-1 overflow-auto">
-
-                        <form
-                            id="party-form"
-                            onSubmit={submit}
-                            className="mx-auto max-w-[1500px] p-5 sm:p-7"
+            <PageHeader
+                title="Create Party"
+                subtitle="Add a customer or supplier"
+                actions={
+                    <>
+                        <ButtonLink href="/parties/import" variant="secondary">
+                            <UploadIcon />
+                            Bulk Upload
+                        </ButtonLink>
+                        <ButtonLink href="/parties" variant="secondary">
+                            Cancel
+                        </ButtonLink>
+                        <button
+                            form="party-form"
+                            type="submit"
+                            disabled={processing}
+                            className="rounded-md bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-
-                            {/* =================================================
-                                GENERAL DETAILS
-                            ================================================== */}
-
-                            <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-
-                                <SectionTitle title="General Details" />
-
-                                <div className="p-6">
-
-                                    {/* First Row */}
-
-                                    <div className="grid gap-5 lg:grid-cols-4">
-
-                                        <InputField
-                                            label="Party Name"
-                                            required
-                                            value={data.party_name}
-                                            onChange={(value) =>
-                                                setData(
-                                                    'party_name',
-                                                    value
-                                                )
-                                            }
-                                            placeholder="Enter name"
-                                            error={errors.party_name}
-                                        />
-
-                                        <InputField
-                                            label="Mobile Number"
-                                            value={data.mobile}
-                                            onChange={(value) =>
-                                                setData(
-                                                    'mobile',
-                                                    value
-                                                )
-                                            }
-                                            placeholder="Enter mobile number"
-                                            error={errors.mobile}
-                                        />
-
-                                        <InputField
-                                            label="Email"
-                                            type="email"
-                                            value={data.email}
-                                            onChange={(value) =>
-                                                setData(
-                                                    'email',
-                                                    value
-                                                )
-                                            }
-                                            placeholder="Enter email"
-                                            error={errors.email}
-                                        />
-
-                                        <div>
-
-                                            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
-                                                Opening Balance
-                                            </label>
-
-                                            <div className="flex">
-
-                                                <div className="flex h-11 items-center rounded-l-lg border border-r-0 border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#64748B]">
-                                                    ₹
-                                                </div>
-
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={
-                                                        data.opening_balance
-                                                    }
-                                                    onChange={(event) =>
-                                                        setData(
-                                                            'opening_balance',
-                                                            event.target.value
-                                                        )
-                                                    }
-                                                    className="
-                                                        h-11
-                                                        min-w-0
-                                                        flex-1
-                                                        border
-                                                        border-[#E2E8F0]
-                                                        bg-white
-                                                        px-3
-                                                        text-sm
-                                                        text-[#334155]
-                                                        outline-none
-                                                        focus:border-[#527D8A]
-                                                        focus:ring-2
-                                                        focus:ring-[#527D8A]/10
-                                                    "
-                                                />
-
-                                                <select
-                                                    value={
-                                                        data.opening_balance_type
-                                                    }
-                                                    onChange={(event) =>
-                                                        setData(
-                                                            'opening_balance_type',
-                                                            event.target
-                                                                .value as
-                                                                | 'to_collect'
-                                                                | 'to_pay'
-                                                        )
-                                                    }
-                                                    className="
-                                                        h-11
-                                                        w-[130px]
-                                                        rounded-r-lg
-                                                        border
-                                                        border-l-0
-                                                        border-[#E2E8F0]
-                                                        bg-white
-                                                        px-3
-                                                        text-sm
-                                                        text-[#475569]
-                                                        outline-none
-                                                        focus:border-[#527D8A]
-                                                    "
-                                                >
-                                                    <option value="to_collect">
-                                                        To Collect
-                                                    </option>
-
-                                                    <option value="to_pay">
-                                                        To Pay
-                                                    </option>
-                                                </select>
-
-                                            </div>
-
-                                            {errors.opening_balance && (
-                                                <FieldError>
-                                                    {
-                                                        errors.opening_balance
-                                                    }
-                                                </FieldError>
-                                            )}
-
-                                        </div>
-
-                                    </div>
-
-                                    {/* GST + PAN */}
-
-                                    <div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_.55fr_1fr]">
-
-                                        <div>
-
-                                            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
-                                                GSTIN
-                                            </label>
-
-                                            <div className="flex gap-3">
-
-                                                <input
-                                                    value={data.gstin}
-                                                    maxLength={15}
-                                                    onChange={(event) =>
-                                                        setData(
-                                                            'gstin',
-                                                            event.target.value.toUpperCase()
-                                                        )
-                                                    }
-                                                    placeholder="ex: 29XXXXX9438X1XX"
-                                                    className="
-                                                        h-11
-                                                        flex-1
-                                                        rounded-lg
-                                                        border
-                                                        border-[#E2E8F0]
-                                                        bg-white
-                                                        px-3
-                                                        text-sm
-                                                        uppercase
-                                                        text-[#334155]
-                                                        outline-none
-                                                        focus:border-[#527D8A]
-                                                        focus:ring-2
-                                                        focus:ring-[#527D8A]/10
-                                                    "
-                                                />
-
-                                                <button
-                                                    type="button"
-                                                    onClick={getGstinDetails}
-                                                    className="
-                                                        h-11
-                                                        min-w-[150px]
-                                                        rounded-lg
-                                                        bg-[#DCE7EB]
-                                                        px-5
-                                                        text-sm
-                                                        font-semibold
-                                                        text-[#405B68]
-                                                        transition
-                                                        hover:bg-[#CFDDE2]
-                                                    "
-                                                >
-                                                    Get Details
-                                                </button>
-
-                                            </div>
-
-                                            {errors.gstin && (
-                                                <FieldError>
-                                                    {errors.gstin}
-                                                </FieldError>
-                                            )}
-
-                                            <p className="mt-2 text-xs text-[#94A3B8]">
-                                                Note: You can auto populate
-                                                party details from GSTIN.
-                                            </p>
-
-                                        </div>
-
-                                        <div />
-
-                                        <InputField
-                                            label="PAN Number"
-                                            value={data.pan_number}
-                                            maxLength={10}
-                                            onChange={(value) =>
-                                                setData(
-                                                    'pan_number',
-                                                    value.toUpperCase()
-                                                )
-                                            }
-                                            placeholder="Enter party PAN Number"
-                                            error={errors.pan_number}
-                                        />
-
-                                    </div>
-
-                                    <div className="my-7 border-t border-[#E2E8F0]" />
-
-                                    {/* Party Type */}
-
-                                    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-
-                                        <SelectField
-                                            label="Party Type"
-                                            required
-                                            value={data.party_type}
-                                            onChange={(value) =>
-                                                setData(
-                                                    'party_type',
-                                                    value as
-                                                        | 'customer'
-                                                        | 'supplier'
-                                                        | 'both'
-                                                )
-                                            }
-                                        >
-
-                                            <option value="customer">
-                                                Customer
-                                            </option>
-
-                                            <option value="supplier">
-                                                Supplier
-                                            </option>
-
-                                            <option value="both">
-                                                Customer & Supplier
-                                            </option>
-
-                                        </SelectField>
-
-                                        <InputField
-                                            label="Party Category"
-                                            value={
-                                                data.party_category
-                                            }
-                                            onChange={(value) =>
-                                                setData(
-                                                    'party_category',
-                                                    value
-                                                )
-                                            }
-                                            placeholder="Search Categories"
-                                        />
-
-                                    </div>
-
-                                </div>
-
-                            </section>
-
-                            {/* =================================================
-                                ADDRESS
-                            ================================================== */}
-
-                            <section className="mt-5 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-
-                                <SectionTitle title="Address" />
-
-                                <div className="p-6">
-
-                                    <div className="grid gap-6 lg:grid-cols-2">
-
-                                        {/* Billing */}
-
-                                        <div>
-
-                                            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
-                                                Billing Address
-                                            </label>
-
-                                            <textarea
-                                                rows={5}
-                                                value={
-                                                    data.billing_address
-                                                }
-                                                onChange={(event) =>
-                                                    setData(
-                                                        'billing_address',
-                                                        event.target.value
-                                                    )
-                                                }
-                                                placeholder="Enter billing address"
-                                                className="
-                                                    w-full
-                                                    resize-none
-                                                    rounded-lg
-                                                    border
-                                                    border-[#E2E8F0]
-                                                    bg-white
-                                                    px-3
-                                                    py-3
-                                                    text-sm
-                                                    text-[#334155]
-                                                    outline-none
-                                                    placeholder:text-[#94A3B8]
-                                                    focus:border-[#527D8A]
-                                                    focus:ring-2
-                                                    focus:ring-[#527D8A]/10
-                                                "
-                                            />
-
-                                            {errors.billing_address && (
-                                                <FieldError>
-                                                    {
-                                                        errors.billing_address
-                                                    }
-                                                </FieldError>
-                                            )}
-
-                                        </div>
-
-                                        {/* Shipping */}
-
-                                        <div>
-
-                                            <div className="mb-2 flex items-center justify-between">
-
-                                                <label className="block text-sm font-medium text-[#527D8A]">
-                                                    Shipping Address
-                                                </label>
-
-                                                <label className="flex cursor-pointer items-center gap-2 text-sm text-[#64748B]">
-
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={
-                                                            sameAsBilling
-                                                        }
-                                                        onChange={(event) =>
-                                                            setSameAsBilling(
-                                                                event.target
-                                                                    .checked
-                                                            )
-                                                        }
-                                                        className="
-                                                            h-4
-                                                            w-4
-                                                            rounded
-                                                            border-[#CBD5E1]
-                                                            text-[#527D8A]
-                                                            focus:ring-[#527D8A]
-                                                        "
-                                                    />
-
-                                                    Same as Billing address
-
-                                                </label>
-
-                                            </div>
-
-                                            <textarea
-                                                rows={5}
-                                                disabled={sameAsBilling}
-                                                value={
-                                                    data.shipping_address
-                                                }
-                                                onChange={(event) =>
-                                                    setData(
-                                                        'shipping_address',
-                                                        event.target.value
-                                                    )
-                                                }
-                                                placeholder="Enter shipping address"
-                                                className={`
-                                                    w-full
-                                                    resize-none
-                                                    rounded-lg
-                                                    border
-                                                    border-[#E2E8F0]
-                                                    px-3
-                                                    py-3
-                                                    text-sm
-                                                    outline-none
-                                                    transition
-                                                    ${
-                                                        sameAsBilling
-                                                            ? 'cursor-not-allowed bg-[#F1F5F9] text-[#94A3B8]'
-                                                            : 'bg-white text-[#334155] placeholder:text-[#94A3B8] focus:border-[#527D8A] focus:ring-2 focus:ring-[#527D8A]/10'
-                                                    }
-                                                `}
-                                            />
-
-                                            {errors.shipping_address && (
-                                                <FieldError>
-                                                    {
-                                                        errors.shipping_address
-                                                    }
-                                                </FieldError>
-                                            )}
-
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-                            </section>
-
-                            {/* =================================================
-                                CREDIT DETAILS
-                            ================================================== */}
-
-                            <section className="mt-5 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-
-                                <SectionTitle title="Credit Details" />
-
-                                <div className="p-6">
-
-                                    <div className="grid gap-5 md:grid-cols-2 lg:w-[55%]">
-
-                                        {/* Credit Period */}
-
-                                        <div>
-
-                                            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
-                                                Credit Period
-                                            </label>
-
-                                            <div className="flex">
-
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    value={
-                                                        data.credit_period
-                                                    }
-                                                    onChange={(event) =>
-                                                        setData(
-                                                            'credit_period',
-                                                            event.target.value
-                                                        )
-                                                    }
-                                                    className="
-                                                        h-11
-                                                        flex-1
-                                                        rounded-l-lg
-                                                        border
-                                                        border-[#E2E8F0]
-                                                        bg-white
-                                                        px-3
-                                                        text-sm
-                                                        text-[#334155]
-                                                        outline-none
-                                                        focus:border-[#527D8A]
-                                                        focus:ring-2
-                                                        focus:ring-[#527D8A]/10
-                                                    "
-                                                />
-
-                                                <span className="flex h-11 items-center rounded-r-lg border border-l-0 border-[#E2E8F0] bg-[#F8FAFC] px-4 text-sm text-[#64748B]">
-                                                    Days
-                                                </span>
-
-                                            </div>
-
-                                            {errors.credit_period && (
-                                                <FieldError>
-                                                    {
-                                                        errors.credit_period
-                                                    }
-                                                </FieldError>
-                                            )}
-
-                                        </div>
-
-                                        {/* Credit Limit */}
-
-                                        <div>
-
-                                            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
-                                                Credit Limit
-                                            </label>
-
-                                            <div className="flex">
-
-                                                <span className="flex h-11 items-center rounded-l-lg border border-r-0 border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#64748B]">
-                                                    ₹
-                                                </span>
-
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={
-                                                        data.credit_limit
-                                                    }
-                                                    onChange={(event) =>
-                                                        setData(
-                                                            'credit_limit',
-                                                            event.target.value
-                                                        )
-                                                    }
-                                                    className="
-                                                        h-11
-                                                        w-full
-                                                        rounded-r-lg
-                                                        border
-                                                        border-[#E2E8F0]
-                                                        bg-white
-                                                        px-3
-                                                        text-sm
-                                                        text-[#334155]
-                                                        outline-none
-                                                        focus:border-[#527D8A]
-                                                        focus:ring-2
-                                                        focus:ring-[#527D8A]/10
-                                                    "
-                                                />
-
-                                            </div>
-
-                                            {errors.credit_limit && (
-                                                <FieldError>
-                                                    {
-                                                        errors.credit_limit
-                                                    }
-                                                </FieldError>
-                                            )}
-
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-                            </section>
-
-                            {/* Bottom Actions */}
-
-                            <div className="mt-6 flex justify-end gap-3">
-
-                                <Link
-                                    href="/parties"
-                                    className="
-                                        rounded-lg
-                                        border border-[#CBD5E1]
-                                        bg-white
-                                        px-6 py-2.5
-                                        text-sm font-semibold
-                                        text-[#64748B]
-                                        transition
-                                        hover:bg-[#F8FAFC]
-                                    "
-                                >
-                                    Cancel
-                                </Link>
-
-                                <button
-                                    type="button"
-                                    onClick={saveAndNew}
-                                    disabled={processing}
-                                    className="
-                                        rounded-lg
-                                        border border-[#527D8A]
-                                        bg-white
-                                        px-6 py-2.5
-                                        text-sm font-semibold
-                                        text-[#527D8A]
-                                        transition
-                                        hover:bg-[#F1F6F8]
-                                        disabled:opacity-60
-                                    "
-                                >
-                                    Save & New
-                                </button>
-
-                                <button
-                                    type="submit"
-                                    form="party-form"
-                                    disabled={processing}
-                                    className="
-                                        rounded-lg
-                                        bg-[#527D8A]
-                                        px-8 py-2.5
-                                        text-sm font-semibold
-                                        text-white
-                                        shadow-sm
-                                        transition
-                                        hover:bg-[#456B77]
-                                        disabled:cursor-not-allowed
-                                        disabled:opacity-60
-                                    "
-                                >
-                                    {processing
-                                        ? 'Saving...'
-                                        : 'Save'}
-                                </button>
-
-                            </div>
-
-                        </form>
-
-                    </main>
-
-                </div>
-
-            </div>
-        </>
-    );
-}
-
-/* =============================================================
-   SIDEBAR
-============================================================= */
-
-function Sidebar() {
-    return (
-        <aside className="hidden w-[270px] shrink-0 flex-col bg-[#243447] text-white lg:flex">
-
-            <div className="p-3">
-
-                <div className="flex items-center justify-between rounded-xl bg-[#2D4054] px-3 py-3">
-
-                    <div className="flex items-center gap-3">
-
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D6A84F] text-sm font-semibold">
-                            R
-                        </div>
+                            {processing ? 'Saving...' : 'Save'}
+                        </button>
+                    </>
+                }
+            />
+
+        <form
+            id="party-form"
+            onSubmit={submit}
+            className=""
+        >
+
+            {/* =================================================
+                GENERAL DETAILS
+            ================================================== */}
+
+            <section className="overflow-hidden rounded-lg border border-line bg-white shadow-sm">
+
+                <SectionTitle title="General Details" />
+
+                <div className="p-6">
+
+                    {/* First Row */}
+
+                    <div className="grid gap-4 lg:grid-cols-4">
+
+                        <InputField
+                            label="Party Name"
+                            required
+                            size="sm"
+                            value={data.party_name}
+                            onChange={(value) =>
+                                setData(
+                                    'party_name',
+                                    value
+                                )
+                            }
+                            placeholder="Enter name"
+                            error={errors.party_name}
+                        />
+
+                        <InputField
+                            label="Mobile Number"
+                            value={data.mobile}
+                            onChange={(value) =>
+                                setData(
+                                    'mobile',
+                                    value
+                                )
+                            }
+                            placeholder="Enter mobile number"
+                            error={errors.mobile}
+                        />
+
+                        <InputField
+                            label="Email"
+                            type="email"
+                            value={data.email}
+                            onChange={(value) =>
+                                setData(
+                                    'email',
+                                    value
+                                )
+                            }
+                            placeholder="Enter email"
+                            error={errors.email}
+                        />
 
                         <div>
-                            <p className="text-sm font-semibold">
-                                R N DISTRIBUTOR
-                            </p>
 
-                            <p className="mt-1 text-xs text-slate-300">
-                                9819518189
-                            </p>
+                            <label className="mb-1 block text-xs font-medium text-gold-700">
+                                Opening Balance
+                            </label>
+
+                            <div className="flex">
+
+                                <div className="flex h-8 items-center rounded-l-lg border border-r-0 border-line bg-cream-50 px-3 text-xs text-muted">
+                                    ₹
+                                </div>
+
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={
+                                        data.opening_balance
+                                    }
+                                    onChange={(event) =>
+                                        setData(
+                                            'opening_balance',
+                                            event.target.value
+                                        )
+                                    }
+                                    className="
+                                        h-8
+                                        min-w-0
+                                        flex-1
+                                        border
+                                        border-line
+                                        bg-white
+                                        px-2.5
+                                        text-xs
+                                        text-ink
+                                        outline-none
+                                        focus:border-gold-500
+                                        focus:ring-2
+                                        focus:ring-gold-500/10
+                                    "
+                                />
+
+                                <select
+                                    value={
+                                        data.opening_balance_type
+                                    }
+                                    onChange={(event) =>
+                                        setData(
+                                            'opening_balance_type',
+                                            event.target
+                                                .value as
+                                                | 'to_collect'
+                                                | 'to_pay'
+                                        )
+                                    }
+                                    className="
+                                        h-8
+                                        w-[130px]
+                                        rounded-r-lg
+                                        border
+                                        border-l-0
+                                        border-line
+                                        bg-white
+                                        px-2.5
+                                        text-xs
+                                        text-ink-soft
+                                        outline-none
+                                        focus:border-gold-500
+                                    "
+                                >
+                                    <option value="to_collect">
+                                        To Collect
+                                    </option>
+
+                                    <option value="to_pay">
+                                        To Pay
+                                    </option>
+                                </select>
+
+                            </div>
+
+                            {errors.opening_balance && (
+                                <FieldError>
+                                    {
+                                        errors.opening_balance
+                                    }
+                                </FieldError>
+                            )}
+
                         </div>
 
                     </div>
 
-                    <button
-                        type="button"
-                        className="rounded-lg p-2 text-slate-300 hover:bg-white/10"
-                    >
-                        <SettingsIcon />
-                    </button>
+                    {/* GST + PAN */}
+
+                    <div className="mt-6 grid gap-4 lg:grid-cols-[1.2fr_.55fr_1fr]">
+
+                        <div>
+
+                            <label className="mb-1 block text-xs font-medium text-gold-700">
+                                GSTIN
+                            </label>
+
+                            <div className="flex gap-3">
+
+                                <input
+                                    value={data.gstin}
+                                    maxLength={15}
+                                    onChange={(event) =>
+                                        setData(
+                                            'gstin',
+                                            event.target.value.toUpperCase()
+                                        )
+                                    }
+                                    placeholder="ex: 29XXXXX9438X1XX"
+                                    className="
+                                        h-8
+                                        flex-1
+                                        rounded-lg
+                                        border
+                                        border-line
+                                        bg-white
+                                        px-2.5
+                                        text-xs
+                                        uppercase
+                                        text-ink
+                                        outline-none
+                                        focus:border-gold-500
+                                        focus:ring-2
+                                        focus:ring-gold-500/10
+                                    "
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={getGstinDetails}
+                                    disabled={lookup?.tone === 'loading'}
+                                    className="
+                                        h-8
+                                        min-w-[110px]
+                                        rounded-md
+                                        bg-cream-200
+                                        px-3
+                                        text-xs
+                                        font-semibold
+                                        text-navy-900
+                                        transition
+                                        hover:bg-gold-300
+                                        disabled:cursor-wait
+                                        disabled:opacity-60
+                                    "
+                                >
+                                    {lookup?.tone === 'loading' ? 'Fetching…' : 'Get Details'}
+                                </button>
+
+                            </div>
+
+                            {errors.gstin && (
+                                <FieldError>
+                                    {errors.gstin}
+                                </FieldError>
+                            )}
+
+                            {lookup ? (
+                                <p className={`mt-2 text-xs ${LOOKUP_TONES[lookup.tone]}`}>{lookup.message}</p>
+                            ) : (
+                                <p className="mt-2 text-xs text-faint">
+                                    Note: You can auto populate
+                                    party details from GSTIN.
+                                </p>
+                            )}
+
+                        </div>
+
+                        <div />
+
+                        <InputField
+                            label="PAN Number"
+                            value={data.pan_number}
+                            maxLength={10}
+                            onChange={(value) =>
+                                setData(
+                                    'pan_number',
+                                    value.toUpperCase()
+                                )
+                            }
+                            placeholder="Enter party PAN Number"
+                            error={errors.pan_number}
+                        />
+
+                    </div>
+
+                    <div className="my-7 border-t border-line" />
+
+                    {/* Party Type */}
+
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+
+                        <SelectField
+                            label="Party Type"
+                            required
+                            value={data.party_type}
+                            onChange={(value) =>
+                                setData(
+                                    'party_type',
+                                    value as
+                                        | 'customer'
+                                        | 'supplier'
+                                        | 'both'
+                                )
+                            }
+                        >
+
+                            <option value="customer">
+                                Customer
+                            </option>
+
+                            <option value="supplier">
+                                Supplier
+                            </option>
+
+                            <option value="both">
+                                Customer & Supplier
+                            </option>
+
+                        </SelectField>
+
+                        <InputField
+                            label="Party Category"
+                            value={
+                                data.party_category
+                            }
+                            onChange={(value) =>
+                                setData(
+                                    'party_category',
+                                    value
+                                )
+                            }
+                            placeholder="Search Categories"
+                        />
+
+                    </div>
 
                 </div>
 
-            </div>
+            </section>
 
-            <div className="px-4 pb-5">
+            {/* =================================================
+                ADDRESS
+            ================================================== */}
+
+            <section className="mt-5 overflow-hidden rounded-lg border border-line bg-white shadow-sm">
+
+                <SectionTitle title="Address" />
+
+                <div className="p-6">
+
+                    <div className="grid gap-4 lg:grid-cols-2">
+
+                        {/* Billing */}
+
+                        <div>
+
+                            <label className="mb-1 block text-xs font-medium text-gold-700">
+                                Billing Address
+                            </label>
+
+                            <textarea
+                                rows={5}
+                                value={
+                                    data.billing_address
+                                }
+                                onChange={(event) =>
+                                    setData(
+                                        'billing_address',
+                                        event.target.value
+                                    )
+                                }
+                                placeholder="Enter billing address"
+                                className="
+                                    w-full
+                                    resize-none
+                                    rounded-lg
+                                    border
+                                    border-line
+                                    bg-white
+                                    px-2.5
+                                    py-3
+                                    text-xs
+                                    text-ink
+                                    outline-none
+                                    placeholder:text-faint
+                                    focus:border-gold-500
+                                    focus:ring-2
+                                    focus:ring-gold-500/10
+                                "
+                            />
+
+                            {errors.billing_address && (
+                                <FieldError>
+                                    {
+                                        errors.billing_address
+                                    }
+                                </FieldError>
+                            )}
+
+                        </div>
+
+                        {/* Shipping */}
+
+                        <div>
+
+                            <div className="mb-2 flex items-center justify-between">
+
+                                <label className="block text-xs font-medium text-gold-700">
+                                    Shipping Address
+                                </label>
+
+                                <label className="flex cursor-pointer items-center gap-2 text-[13px] text-muted">
+
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            sameAsBilling
+                                        }
+                                        onChange={(event) =>
+                                            setSameAsBilling(
+                                                event.target
+                                                    .checked
+                                            )
+                                        }
+                                        className="
+                                            h-4
+                                            w-4
+                                            rounded
+                                            border-line-strong
+                                            text-gold-700
+                                            focus:ring-gold-500
+                                        "
+                                    />
+
+                                    Same as Billing address
+
+                                </label>
+
+                            </div>
+
+                            <textarea
+                                rows={5}
+                                disabled={sameAsBilling}
+                                value={
+                                    data.shipping_address
+                                }
+                                onChange={(event) =>
+                                    setData(
+                                        'shipping_address',
+                                        event.target.value
+                                    )
+                                }
+                                placeholder="Enter shipping address"
+                                className={`
+                                    w-full
+                                    resize-none
+                                    rounded-lg
+                                    border
+                                    border-line
+                                    px-2.5
+                                    py-3
+                                    text-xs
+                                    outline-none
+                                    transition
+                                    ${
+                                        sameAsBilling
+                                            ? 'cursor-not-allowed bg-cream-100 text-faint'
+                                            : 'bg-white text-ink placeholder:text-faint focus:border-gold-500 focus:ring-2 focus:ring-gold-500/10'
+                                    }
+                                `}
+                            />
+
+                            {errors.shipping_address && (
+                                <FieldError>
+                                    {
+                                        errors.shipping_address
+                                    }
+                                </FieldError>
+                            )}
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            {/* =================================================
+                CREDIT DETAILS
+            ================================================== */}
+
+            <section className="mt-5 overflow-hidden rounded-lg border border-line bg-white shadow-sm">
+
+                <SectionTitle title="Credit Details" />
+
+                <div className="p-6">
+
+                    <div className="grid gap-4 md:grid-cols-2 lg:w-[55%]">
+
+                        {/* Credit Period */}
+
+                        <div>
+
+                            <label className="mb-1 block text-xs font-medium text-gold-700">
+                                Credit Period
+                            </label>
+
+                            <div className="flex">
+
+                                <input
+                                    type="number"
+                                    min="0"
+                                    value={
+                                        data.credit_period
+                                    }
+                                    onChange={(event) =>
+                                        setData(
+                                            'credit_period',
+                                            event.target.value
+                                        )
+                                    }
+                                    className="
+                                        h-8
+                                        flex-1
+                                        rounded-l-lg
+                                        border
+                                        border-line
+                                        bg-white
+                                        px-2.5
+                                        text-xs
+                                        text-ink
+                                        outline-none
+                                        focus:border-gold-500
+                                        focus:ring-2
+                                        focus:ring-gold-500/10
+                                    "
+                                />
+
+                                <span className="flex h-8 items-center rounded-r-lg border border-l-0 border-line bg-cream-50 px-4 text-xs text-muted">
+                                    Days
+                                </span>
+
+                            </div>
+
+                            {errors.credit_period && (
+                                <FieldError>
+                                    {
+                                        errors.credit_period
+                                    }
+                                </FieldError>
+                            )}
+
+                        </div>
+
+                        {/* Credit Limit */}
+
+                        <div>
+
+                            <label className="mb-1 block text-xs font-medium text-gold-700">
+                                Credit Limit
+                            </label>
+
+                            <div className="flex">
+
+                                <span className="flex h-8 items-center rounded-l-lg border border-r-0 border-line bg-cream-50 px-3 text-xs text-muted">
+                                    ₹
+                                </span>
+
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={
+                                        data.credit_limit
+                                    }
+                                    onChange={(event) =>
+                                        setData(
+                                            'credit_limit',
+                                            event.target.value
+                                        )
+                                    }
+                                    className="
+                                        h-8
+                                        w-full
+                                        rounded-r-lg
+                                        border
+                                        border-line
+                                        bg-white
+                                        px-2.5
+                                        text-xs
+                                        text-ink
+                                        outline-none
+                                        focus:border-gold-500
+                                        focus:ring-2
+                                        focus:ring-gold-500/10
+                                    "
+                                />
+
+                            </div>
+
+                            {errors.credit_limit && (
+                                <FieldError>
+                                    {
+                                        errors.credit_limit
+                                    }
+                                </FieldError>
+                            )}
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            {/* Bottom Actions */}
+
+            <div className="mt-6 flex justify-end gap-3">
 
                 <Link
-                    href="/invoices/create"
+                    href="/parties"
                     className="
-                        flex h-11 items-center justify-between
-                        rounded-lg
-                        bg-[#E3EBEF]
-                        px-4
-                        text-sm font-semibold
-                        text-[#405B68]
-                        hover:bg-[#D7E3E8]
+                        rounded-md
+                        border border-line-strong
+                        bg-white
+                        px-3 py-1.5
+                        text-xs font-semibold
+                        text-muted
+                        transition
+                        hover:bg-cream-50
                     "
                 >
-                    <span className="flex items-center gap-2">
-                        <PlusIcon />
-                        Create Sales Invoice
-                    </span>
-
-                    <ChevronDownIcon />
+                    Cancel
                 </Link>
 
-            </div>
-
-            <nav className="flex-1 overflow-y-auto px-3">
-
-                <SidebarSection title="GENERAL">
-
-                    <SidebarItem
-                        label="Dashboard"
-                        icon={<DashboardIcon />}
-                        href="/dashboard"
-                    />
-
-                    <SidebarItem
-                        label="Parties"
-                        icon={<PartiesIcon />}
-                        active
-                        hasArrow
-                        href="/parties"
-                    />
-
-                    <SidebarItem
-                        label="Items"
-                        icon={<ItemsIcon />}
-                        hasArrow
-                        href="/items"
-                    />
-
-                    <SidebarItem
-                        label="Sales"
-                        icon={<SalesIcon />}
-                        hasArrow
-                        href="/sales"
-                    />
-
-                    <SidebarItem
-                        label="Purchases"
-                        icon={<PurchaseIcon />}
-                        hasArrow
-                        href="/purchases"
-                    />
-
-                    <SidebarItem
-                        label="Reports"
-                        icon={<ReportsIcon />}
-                        href="/reports"
-                    />
-
-                </SidebarSection>
-
-                <SidebarSection title="ACCOUNTING SOLUTIONS">
-
-                    <SidebarItem
-                        label="Cash & Bank"
-                        icon={<BankIcon />}
-                        href="/cash-bank"
-                    />
-
-                    <SidebarItem
-                        label="E-Invoicing"
-                        icon={<InvoiceIcon />}
-                        href="/e-invoicing"
-                    />
-
-                    <SidebarItem
-                        label="Automated Bills"
-                        icon={<AutomatedBillsIcon />}
-                        href="/automated-bills"
-                    />
-
-                    <SidebarItem
-                        label="Expenses"
-                        icon={<ExpenseIcon />}
-                        href="/expenses"
-                    />
-
-                </SidebarSection>
-
-            </nav>
-
-            <div className="border-t border-white/10 p-4">
-
-                <SidebarItem
-                    label="Settings"
-                    icon={<SettingsIcon />}
-                    href="/settings"
-                />
-
-            </div>
-
-        </aside>
-    );
-}
-
-function SidebarSection({
-    title,
-    children,
-}: {
-    title: string;
-    children: ReactNode;
-}) {
-    return (
-        <div className="mb-6">
-
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                {title}
-            </p>
-
-            <div className="space-y-1">
-                {children}
-            </div>
-
-        </div>
-    );
-}
-
-function SidebarItem({
-    label,
-    icon,
-    href = '#',
-    active = false,
-    hasArrow = false,
-}: {
-    label: string;
-    icon: ReactNode;
-    href?: string;
-    active?: boolean;
-    hasArrow?: boolean;
-}) {
-    return (
-        <Link
-            href={href}
-            className={`
-                group flex items-center justify-between
-                rounded-lg px-4 py-3
-                text-sm transition
-                ${
-                    active
-                        ? 'bg-[#526D82] font-semibold text-white'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }
-            `}
-        >
-
-            <span className="flex items-center gap-3">
-
-                <span
-                    className={
-                        active
-                            ? 'text-white'
-                            : 'text-slate-400'
-                    }
+                <button
+                    type="button"
+                    onClick={saveAndNew}
+                    disabled={processing}
+                    className="
+                        rounded-md
+                        border border-gold-500
+                        bg-white
+                        px-3 py-1.5
+                        text-xs font-semibold
+                        text-gold-700
+                        transition
+                        hover:bg-cream-50
+                        disabled:opacity-60
+                    "
                 >
-                    {icon}
-                </span>
+                    Save & New
+                </button>
 
-                {label}
+                <button
+                    type="submit"
+                    form="party-form"
+                    disabled={processing}
+                    className="
+                        rounded-md
+                        bg-navy-900
+                        px-4 py-1.5
+                        text-xs font-semibold
+                        text-white
+                        shadow-sm
+                        transition
+                        hover:bg-navy-800
+                        disabled:cursor-not-allowed
+                        disabled:opacity-60
+                    "
+                >
+                    {processing
+                        ? 'Saving...'
+                        : 'Save'}
+                </button>
 
-            </span>
+            </div>
 
-            {hasArrow && <ChevronRightIcon />}
+        </form>
 
-        </Link>
+        </AppLayout>
     );
 }
+
 
 /* =============================================================
    FORM COMPONENTS
@@ -1078,9 +848,9 @@ function SectionTitle({
     title: string;
 }) {
     return (
-        <div className="border-b border-[#E2E8F0] bg-[#FBFCFD] px-5 py-4">
+        <div className="border-b border-line bg-cream-50 px-4 py-3">
 
-            <h2 className="text-base font-medium text-[#334155]">
+            <h2 className="text-[13px] font-medium text-ink">
                 {title}
             </h2>
 
@@ -1110,12 +880,12 @@ function InputField({
     return (
         <div>
 
-            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
+            <label className="mb-1 block text-xs font-medium text-gold-700">
 
                 {label}
 
                 {required && (
-                    <span className="ml-1 text-[#B86B6B]">
+                    <span className="ml-1 text-danger">
                         *
                     </span>
                 )}
@@ -1131,21 +901,21 @@ function InputField({
                 }
                 placeholder={placeholder}
                 className="
-                    h-11
+                    h-8
                     w-full
                     rounded-lg
                     border
-                    border-[#E2E8F0]
+                    border-line
                     bg-white
-                    px-3
-                    text-sm
-                    text-[#334155]
+                    px-2.5
+                    text-xs
+                    text-ink
                     outline-none
-                    placeholder:text-[#94A3B8]
+                    placeholder:text-faint
                     transition
-                    focus:border-[#527D8A]
+                    focus:border-gold-500
                     focus:ring-2
-                    focus:ring-[#527D8A]/10
+                    focus:ring-gold-500/10
                 "
             />
 
@@ -1175,12 +945,12 @@ function SelectField({
     return (
         <div>
 
-            <label className="mb-2 block text-sm font-medium text-[#527D8A]">
+            <label className="mb-1 block text-xs font-medium text-gold-700">
 
                 {label}
 
                 {required && (
-                    <span className="ml-1 text-[#B86B6B]">
+                    <span className="ml-1 text-danger">
                         *
                     </span>
                 )}
@@ -1193,19 +963,19 @@ function SelectField({
                     onChange(event.target.value)
                 }
                 className="
-                    h-11
+                    h-8
                     w-full
                     rounded-lg
                     border
-                    border-[#E2E8F0]
+                    border-line
                     bg-white
-                    px-3
-                    text-sm
-                    text-[#475569]
+                    px-2.5
+                    text-xs
+                    text-ink-soft
                     outline-none
-                    focus:border-[#527D8A]
+                    focus:border-gold-500
                     focus:ring-2
-                    focus:ring-[#527D8A]/10
+                    focus:ring-gold-500/10
                 "
             >
                 {children}
@@ -1221,7 +991,7 @@ function FieldError({
     children: ReactNode;
 }) {
     return (
-        <p className="mt-1.5 text-xs font-medium text-[#B86B6B]">
+        <p className="mt-1.5 text-xs font-medium text-danger">
             {children}
         </p>
     );

@@ -1,18 +1,20 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEvent, ReactNode, useState } from 'react';
 
 type Mode = 'login' | 'register';
 
 interface AuthFormData {
     name: string;
+    business_name: string;
+    login: string;
     email: string;
+    mobile: string;
     password: string;
     password_confirmation: string;
     remember: boolean;
 }
 
-export default function Auth() {
-    const [mode, setMode] = useState<Mode>('login');
+export default function Auth({ mode = 'login', status }: { mode?: Mode; status?: string | null }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -25,21 +27,16 @@ export default function Auth() {
         reset,
     } = useForm<AuthFormData>({
         name: '',
+        business_name: '',
+        login: '',
         email: '',
+        mobile: '',
         password: '',
         password_confirmation: '',
         remember: false,
     });
 
     const isLogin = mode === 'login';
-
-    const switchMode = (nextMode: Mode) => {
-        setMode(nextMode);
-        setShowPassword(false);
-        setShowConfirmPassword(false);
-
-        reset();
-    };
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -56,23 +53,23 @@ export default function Auth() {
         <>
             <Head title={isLogin ? 'Sign In' : 'Create Account'} />
 
-            <main className="relative min-h-screen overflow-hidden bg-slate-950">
+            <main className="relative min-h-screen overflow-hidden bg-navy-950">
                 {/* Background decoration */}
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                    <div className="absolute -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-blue-600/20 blur-3xl" />
+                    <div className="absolute -left-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-gold-500/15 blur-3xl" />
 
-                    <div className="absolute -bottom-40 -right-32 h-[32rem] w-[32rem] rounded-full bg-violet-600/20 blur-3xl" />
+                    <div className="absolute -bottom-40 -right-32 h-[32rem] w-[32rem] rounded-full bg-navy-600/30 blur-3xl" />
 
-                    <div className="absolute left-1/2 top-1/2 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/10 blur-3xl" />
+                    <div className="absolute left-1/2 top-1/2 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold-400/10 blur-3xl" />
                 </div>
 
-                <div className="relative flex min-h-screen items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
-                    <section className="grid w-full max-w-6xl overflow-hidden rounded-3xl border border-white/10 bg-white shadow-2xl shadow-black/50 lg:grid-cols-[1.05fr_0.95fr]">
+                <div className="relative flex min-h-screen items-center justify-center px-4 py-6 sm:px-6">
+                    <section className="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-white/10 bg-white shadow-2xl shadow-black/50 lg:grid-cols-[1fr_1fr]">
 
                         {/* =====================================================
                             LEFT PANEL
                         ====================================================== */}
-                        <aside className="relative hidden min-h-[720px] overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 p-10 text-white lg:flex lg:flex-col lg:p-14">
+                        <aside className="relative hidden overflow-hidden bg-gradient-to-br from-navy-800 via-navy-900 to-navy-950 p-8 text-white lg:flex lg:flex-col lg:p-10">
 
                             {/* Decorative circles */}
                             <div className="absolute -right-32 top-20 h-80 w-80 rounded-full border border-white/10" />
@@ -87,26 +84,26 @@ export default function Auth() {
                             {/* Main content */}
                             <div className="relative my-auto max-w-lg">
 
-                                <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-wider backdrop-blur-sm">
-                                    <span className="h-2 w-2 rounded-full bg-emerald-300" />
+                                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm">
+                                    <span className="h-2 w-2 rounded-full bg-gold-400" />
                                     Billing made simpler
                                 </div>
 
-                                <h1 className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
+                                <h1 className="font-serif text-3xl leading-tight xl:text-4xl">
                                     Business finances,
-                                    <span className="mt-1 block text-blue-100">
+                                    <span className="mt-1 block italic text-gold-400">
                                         clearly connected.
                                     </span>
                                 </h1>
 
-                                <p className="mt-6 max-w-md text-base leading-7 text-blue-100">
+                                <p className="mt-4 max-w-md text-sm leading-6 text-cream-200">
                                     Manage invoices, payments, retailers,
                                     distributors and business reports from one
                                     dependable workspace.
                                 </p>
 
                                 {/* Feature cards */}
-                                <div className="mt-10 grid grid-cols-3 gap-3">
+                                <div className="mt-6 grid grid-cols-3 gap-2.5">
                                     <Feature
                                         icon="₹"
                                         title="Invoices"
@@ -128,13 +125,21 @@ export default function Auth() {
                             </div>
 
                             {/* Footer */}
-                            <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-sm text-blue-100">
+                            <div className="relative flex items-center justify-between border-t border-white/10 pt-4 text-xs text-cream-200">
                                 <span>
                                     Secure business management
                                 </span>
 
                                 <span>
-                                    © {new Date().getFullYear()} DR Billing
+                                    © {new Date().getFullYear()}{' '}
+                                    <a
+                                        href="https://vedasetu-solutions.vercel.app/"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-semibold text-white underline-offset-4 transition hover:underline"
+                                    >
+                                        VedaSetu Solutions
+                                    </a>
                                 </span>
                             </div>
                         </aside>
@@ -142,7 +147,7 @@ export default function Auth() {
                         {/* =====================================================
                             RIGHT PANEL
                         ====================================================== */}
-                        <div className="flex min-h-[720px] flex-col bg-white px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
+                        <div className="flex flex-col bg-white px-6 py-6 sm:px-8 sm:py-8 lg:px-10">
 
                             {/* Mobile brand */}
                             <div className="lg:hidden">
@@ -150,67 +155,34 @@ export default function Auth() {
                             </div>
 
                             {/* Heading */}
-                            <div className="mt-10 lg:mt-2">
-                                <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
+                            <div className="mt-6 lg:mt-0">
+                                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-gold-700">
                                     {isLogin ? 'Welcome back' : 'Get started'}
                                 </p>
 
-                                <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                                <h2 className="mt-2 font-serif text-2xl text-ink sm:text-[28px]">
                                     {isLogin
                                         ? 'Sign in to your account'
                                         : 'Create your account'}
                                 </h2>
 
-                                <p className="mt-3 max-w-md text-sm leading-6 text-slate-500">
+                                <p className="mt-1.5 max-w-md text-[13px] leading-5 text-muted">
                                     {isLogin
                                         ? 'Enter your credentials to access your billing workspace.'
                                         : 'Create your account to start managing your business billing.'}
                                 </p>
                             </div>
 
-                            {/* Login / Register tabs */}
-                            <div className="mt-8 rounded-xl bg-slate-100 p-1.5">
-                                <div className="grid grid-cols-2 gap-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => switchMode('login')}
-                                        className={`
-                                            rounded-lg px-4 py-3 text-sm font-semibold
-                                            transition-all duration-200
-                                            focus:outline-none focus:ring-2 focus:ring-blue-500/30
-                                            ${
-                                                isLogin
-                                                    ? 'bg-white text-slate-900 shadow-sm'
-                                                    : 'text-slate-500 hover:text-slate-700'
-                                            }
-                                        `}
-                                    >
-                                        Sign in
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => switchMode('register')}
-                                        className={`
-                                            rounded-lg px-4 py-3 text-sm font-semibold
-                                            transition-all duration-200
-                                            focus:outline-none focus:ring-2 focus:ring-blue-500/30
-                                            ${
-                                                !isLogin
-                                                    ? 'bg-white text-slate-900 shadow-sm'
-                                                    : 'text-slate-500 hover:text-slate-700'
-                                            }
-                                        `}
-                                    >
-                                        Create account
-                                    </button>
+                            {status && (
+                                <div className="mt-5 rounded-lg border border-gold-400/50 bg-cream-100 px-3 py-2.5 text-[13px] text-ink-soft">
+                                    {status}
                                 </div>
-                            </div>
+                            )}
 
                             {/* Form */}
                             <form
                                 onSubmit={submit}
-                                className="mt-8 space-y-5"
+                                className="mt-5 space-y-3.5"
                                 noValidate
                             >
                                 {/* Name */}
@@ -232,7 +204,34 @@ export default function Auth() {
                                     </Field>
                                 )}
 
-                                {/* Email */}
+                                {!isLogin && (
+                                    <Field label="Business name" error={errors.business_name}>
+                                        <input
+                                            type="text"
+                                            value={data.business_name}
+                                            onChange={(e) => setData('business_name', e.target.value)}
+                                            autoComplete="organization"
+                                            placeholder="Your shop or company name"
+                                            className="input-field"
+                                        />
+                                    </Field>
+                                )}
+
+                                {isLogin && (
+                                    <Field label="Email or mobile number" error={errors.login}>
+                                        <input
+                                            type="text"
+                                            value={data.login}
+                                            onChange={(e) => setData('login', e.target.value)}
+                                            autoComplete="username"
+                                            placeholder="name@company.com or 98765 43210"
+                                            className="input-field"
+                                        />
+                                    </Field>
+                                )}
+
+                                {/* Email + mobile (sign up) */}
+                                {!isLogin && (
                                 <Field
                                     label="Email address"
                                     error={errors.email}
@@ -248,6 +247,20 @@ export default function Auth() {
                                         className="input-field"
                                     />
                                 </Field>
+                                )}
+
+                                {!isLogin && (
+                                    <Field label="Mobile number (optional)" error={errors.mobile}>
+                                        <input
+                                            type="tel"
+                                            value={data.mobile}
+                                            onChange={(e) => setData('mobile', e.target.value)}
+                                            autoComplete="tel"
+                                            placeholder="98765 43210"
+                                            className="input-field"
+                                        />
+                                    </Field>
+                                )}
 
                                 {/* Password */}
                                 <Field
@@ -299,7 +312,7 @@ export default function Auth() {
                                 {/* Remember me */}
                                 {isLogin && (
                                     <div className="flex items-center justify-between">
-                                        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-600">
+                                        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink-soft">
                                             <input
                                                 type="checkbox"
                                                 checked={data.remember}
@@ -309,18 +322,18 @@ export default function Auth() {
                                                         e.target.checked
                                                     )
                                                 }
-                                                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-2 focus:ring-blue-500/30"
+                                                className="h-4 w-4 rounded border-line-strong text-gold-700 focus:ring-2 focus:ring-gold-500/30"
                                             />
 
                                             <span>Keep me signed in</span>
                                         </label>
 
-                                        <button
-                                            type="button"
-                                            className="text-sm font-semibold text-blue-600 transition hover:text-blue-700"
+                                        <Link
+                                            href="/forgot-password"
+                                            className="text-[13px] font-semibold text-gold-700 transition hover:text-gold-800"
                                         >
                                             Forgot password?
-                                        </button>
+                                        </Link>
                                     </div>
                                 )}
 
@@ -330,16 +343,16 @@ export default function Auth() {
                                     disabled={processing}
                                     className="
                                         group flex w-full items-center
-                                        justify-center gap-2 rounded-xl
-                                        bg-blue-600 px-5 py-3.5
-                                        text-sm font-bold text-white
-                                        shadow-lg shadow-blue-600/20
+                                        justify-center gap-2 rounded-md
+                                        bg-navy-900 px-3 py-2
+                                        text-xs font-bold text-white
+                                        shadow-lg shadow-navy-900/20
                                         transition-all duration-200
                                         hover:-translate-y-0.5
-                                        hover:bg-blue-700
-                                        hover:shadow-xl hover:shadow-blue-600/25
+                                        hover:bg-navy-800
+                                        hover:shadow-xl hover:shadow-navy-900/25
                                         focus:outline-none
-                                        focus:ring-4 focus:ring-blue-500/20
+                                        focus:ring-4 focus:ring-gold-500/20
                                         disabled:cursor-not-allowed
                                         disabled:opacity-60
                                         disabled:hover:translate-y-0
@@ -356,7 +369,7 @@ export default function Auth() {
                                                 ? 'Sign in to dashboard'
                                                 : 'Create my account'}
 
-                                            <span className="text-lg transition-transform duration-200 group-hover:translate-x-1">
+                                            <span className="text-base transition-transform duration-200 group-hover:translate-x-1">
                                                 →
                                             </span>
                                         </>
@@ -365,35 +378,32 @@ export default function Auth() {
                             </form>
 
                             {/* Bottom switch */}
-                            <div className="mt-auto border-t border-slate-100 pt-8 text-center">
-                                <p className="text-sm text-slate-500">
+                            <div className="mt-6 border-t border-line-soft pt-4 text-center">
+                                <p className="text-[13px] text-muted">
                                     {isLogin ? (
                                         <>
-                                            New to DR Billing?{' '}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    switchMode('register')
-                                                }
-                                                className="font-bold text-blue-600 transition hover:text-blue-700"
-                                            >
-                                                Create an account
-                                            </button>
+                                            New to VedaSetu BizSuite?{' '}
+                                            <Link href="/register" className="font-bold text-gold-700 transition hover:text-gold-800">Create an account</Link>
                                         </>
                                     ) : (
                                         <>
                                             Already have an account?{' '}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    switchMode('login')
-                                                }
-                                                className="font-bold text-blue-600 transition hover:text-blue-700"
-                                            >
-                                                Sign in
-                                            </button>
+                                            <Link href="/login" className="font-bold text-gold-700 transition hover:text-gold-800">Sign in</Link>
                                         </>
                                     )}
+                                </p>
+
+                                {/* Mobile copyright (desktop shows it in the side panel) */}
+                                <p className="mt-3 text-xs text-faint lg:hidden">
+                                    © {new Date().getFullYear()}{' '}
+                                    <a
+                                        href="https://vedasetu-solutions.vercel.app/"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-semibold text-gold-700 underline-offset-4 transition hover:text-gold-800 hover:underline"
+                                    >
+                                        VedaSetu Solutions
+                                    </a>
                                 </p>
                             </div>
                         </div>
@@ -414,34 +424,34 @@ function Brand({ dark = false }: { dark?: boolean }) {
     return (
         <div
             className={`relative flex items-center gap-3 ${
-                dark ? 'text-slate-900' : 'text-white'
+                dark ? 'text-ink' : 'text-white'
             }`}
         >
             <div
                 className={`
-                    flex h-11 w-11 items-center justify-center
-                    rounded-xl text-sm font-black
+                    flex h-9 w-9 items-center justify-center
+                    rounded-lg text-xs font-black
                     ${
                         dark
-                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
-                            : 'bg-white/15 text-white ring-1 ring-white/20'
+                            ? 'bg-navy-900 text-gold-400 shadow-lg shadow-navy-900/20'
+                            : 'bg-gold-400 text-navy-900 ring-1 ring-gold-300/40'
                     }
                 `}
             >
-                DR
+                VS
             </div>
 
             <div>
-                <p className="text-lg font-bold leading-none tracking-tight">
-                    DR Billing
+                <p className="text-base font-bold leading-none tracking-tight">
+                    VedaSetu BizSuite
                 </p>
 
                 <p
                     className={`mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] ${
-                        dark ? 'text-slate-400' : 'text-blue-100'
+                        dark ? 'text-faint' : 'text-cream-200'
                     }`}
                 >
-                    Business Management
+                    Business Simplified. Growth Connected.
                 </p>
             </div>
         </div>
@@ -464,16 +474,16 @@ function Feature({
     description: string;
 }) {
     return (
-        <div className="rounded-xl border border-white/10 bg-white/10 p-4 backdrop-blur-sm">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-sm font-bold">
+        <div className="rounded-lg border border-white/10 bg-white/10 p-3 backdrop-blur-sm">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-white/15 text-xs font-bold">
                 {icon}
             </div>
 
-            <p className="mt-3 text-xs font-bold">
+            <p className="mt-2 text-xs font-bold">
                 {title}
             </p>
 
-            <p className="mt-1 text-[10px] text-blue-100">
+            <p className="mt-1 text-[10px] text-cream-200">
                 {description}
             </p>
         </div>
@@ -497,16 +507,16 @@ function Field({
 }) {
     return (
         <label className="block">
-            <span className="text-sm font-semibold text-slate-700">
+            <span className="text-xs font-semibold text-ink-soft">
                 {label}
             </span>
 
-            <div className="mt-2">
+            <div className="mt-1">
                 {children}
             </div>
 
             {error && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-danger">
                     <span>!</span>
                     <span>{error}</span>
                 </div>
@@ -544,7 +554,7 @@ function PasswordInput({
                 placeholder="Enter your password"
                 className="
                     input-field
-                    pr-12
+                    pr-10
                 "
             />
 
@@ -552,16 +562,16 @@ function PasswordInput({
                 type="button"
                 onClick={onToggle}
                 className="
-                    absolute right-3 top-1/2
+                    absolute right-2 top-1/2
                     -translate-y-1/2
-                    rounded-lg p-2
-                    text-slate-400
+                    rounded-md p-1.5
+                    text-faint
                     transition
-                    hover:bg-slate-100
-                    hover:text-slate-600
+                    hover:bg-cream-100
+                    hover:text-ink-soft
                     focus:outline-none
                     focus:ring-2
-                    focus:ring-blue-500/20
+                    focus:ring-gold-500/20
                 "
                 aria-label={show ? 'Hide password' : 'Show password'}
             >
@@ -598,8 +608,8 @@ function LoadingSpinner() {
 function EyeIcon() {
     return (
         <svg
-            width="18"
-            height="18"
+            width="16"
+            height="16"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -616,8 +626,8 @@ function EyeIcon() {
 function EyeOffIcon() {
     return (
         <svg
-            width="18"
-            height="18"
+            width="16"
+            height="16"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

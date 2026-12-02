@@ -1,4 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
+import AppLayout from '../../Layouts/AppLayout';
+import { useCan } from '../../Components/can';
+import { PlusIcon, UploadIcon } from '../../Components/Icons';
+import { ButtonLink, Card, EmptyRow, Paginated, Pagination, PageHeader, Td, Th, formatCurrency } from '../../Components/ui';
 
 interface Party {
     id: number;
@@ -7,198 +11,111 @@ interface Party {
     email: string | null;
     gstin: string | null;
     party_type: string;
-    opening_balance: string;
-    opening_balance_type: string;
     credit_limit: string;
-}
-
-interface PartyPagination {
-    data: Party[];
-    current_page: number;
-    last_page: number;
-    total: number;
+    // opening balance + invoices − payments; positive = to collect
+    balance: string;
 }
 
 interface Props {
-    parties: PartyPagination;
+    parties: Paginated<Party>;
 }
 
 export default function Index({ parties }: Props) {
+    const can = useCan();
     return (
-        <>
-            <Head title="Parties" />
+        <AppLayout title="Parties" breadcrumb="Parties">
+            <PageHeader
+                title="Parties"
+                subtitle="Manage your customers and suppliers"
+                actions={
+                    can('parties.create') && (
+                    <>
+                        <ButtonLink href="/parties/import" variant="secondary">
+                            <UploadIcon />
+                            Bulk Upload
+                        </ButtonLink>
+                        <ButtonLink href="/parties/create">
+                            <PlusIcon />
+                            Create Party
+                        </ButtonLink>
+                    </>
+                    )
+                }
+            />
 
-            <div className="min-h-screen bg-[#F5F7FA]">
+            <Card>
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[820px]">
+                        <thead>
+                            <tr className="border-b border-line bg-cream-50">
+                                <Th>Party Name</Th>
+                                <Th>Mobile</Th>
+                                <Th>GSTIN</Th>
+                                <Th>Type</Th>
+                                <Th right>Balance</Th>
+                                <Th right>Credit Limit</Th>
+                            </tr>
+                        </thead>
 
-                <div className="border-b border-[#E2E8F0] bg-white px-6 py-4">
+                        <tbody>
+                            {parties.data.length === 0 && (
+                                <EmptyRow colSpan={6}>
+                                    No parties found.{' '}
+                                    <Link href="/parties/create" className="font-medium text-gold-700">
+                                        Create one
+                                    </Link>{' '}
+                                    or{' '}
+                                    <Link href="/parties/import" className="font-medium text-gold-700">
+                                        upload a CSV
+                                    </Link>
+                                    .
+                                </EmptyRow>
+                            )}
 
-                    <div className="flex items-center justify-between">
+                            {parties.data.map((party) => {
+                                const balance = Number(party.balance);
 
-                        <div>
-                            <h1 className="text-xl font-semibold text-[#334155]">
-                                Parties
-                            </h1>
-
-                            <p className="mt-1 text-sm text-[#94A3B8]">
-                                Manage your customers and suppliers
-                            </p>
-                        </div>
-
-                        <Link
-                            href="/parties/create"
-                            className="
-                                rounded-lg
-                                bg-[#527D8A]
-                                px-5 py-2.5
-                                text-sm font-semibold
-                                text-white
-                                transition
-                                hover:bg-[#456B77]
-                            "
-                        >
-                            + Create Party
-                        </Link>
-
-                    </div>
-
-                </div>
-
-                <div className="p-6">
-
-                    <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-
-                        <div className="overflow-x-auto">
-
-                            <table className="w-full">
-
-                                <thead>
-
-                                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
-
-                                        <th className="px-5 py-3 text-left text-xs font-semibold text-[#64748B]">
-                                            PARTY NAME
-                                        </th>
-
-                                        <th className="px-5 py-3 text-left text-xs font-semibold text-[#64748B]">
-                                            MOBILE
-                                        </th>
-
-                                        <th className="px-5 py-3 text-left text-xs font-semibold text-[#64748B]">
-                                            GSTIN
-                                        </th>
-
-                                        <th className="px-5 py-3 text-left text-xs font-semibold text-[#64748B]">
-                                            TYPE
-                                        </th>
-
-                                        <th className="px-5 py-3 text-right text-xs font-semibold text-[#64748B]">
-                                            BALANCE
-                                        </th>
-
-                                        <th className="px-5 py-3 text-right text-xs font-semibold text-[#64748B]">
-                                            CREDIT LIMIT
-                                        </th>
-
-                                    </tr>
-
-                                </thead>
-
-                                <tbody>
-
-                                    {parties.data.length > 0 ? (
-                                        parties.data.map((party) => (
-                                            <tr
-                                                key={party.id}
-                                                className="border-b border-[#EEF2F6] transition hover:bg-[#F8FAFC]"
-                                            >
-
-                                                <td className="px-5 py-4">
-
-                                                    <p className="font-medium text-[#334155]">
-                                                        {party.party_name}
-                                                    </p>
-
-                                                    {party.email && (
-                                                        <p className="mt-1 text-xs text-[#94A3B8]">
-                                                            {party.email}
-                                                        </p>
-                                                    )}
-
-                                                </td>
-
-                                                <td className="px-5 py-4 text-sm text-[#64748B]">
-                                                    {party.mobile || '-'}
-                                                </td>
-
-                                                <td className="px-5 py-4 text-sm text-[#64748B]">
-                                                    {party.gstin || '-'}
-                                                </td>
-
-                                                <td className="px-5 py-4">
-
-                                                    <span className="
-                                                        rounded-full
-                                                        bg-[#EEF3F5]
-                                                        px-3 py-1
-                                                        text-xs
-                                                        font-medium
-                                                        capitalize
-                                                        text-[#527D8A]
-                                                    ">
-                                                        {party.party_type}
+                                return (
+                                    <tr key={party.id} className="border-b border-line-soft last:border-0 hover:bg-cream-50">
+                                        <td className="px-3 py-2.5">
+                                            <p className="text-[13px] font-medium text-ink">{party.party_name}</p>
+                                            {party.email && <p className="mt-1 text-xs text-faint">{party.email}</p>}
+                                        </td>
+                                        <Td>{party.mobile || '—'}</Td>
+                                        <Td>{party.gstin || '—'}</Td>
+                                        <td className="px-3 py-2.5">
+                                            <span className="rounded-full bg-cream-100 px-3 py-1 text-xs font-medium capitalize text-gold-700">
+                                                {party.party_type === 'both' ? 'Customer & Supplier' : party.party_type}
+                                            </span>
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right text-[13px]">
+                                            {balance === 0 ? (
+                                                <span className="text-faint">{formatCurrency(0)}</span>
+                                            ) : (
+                                                <>
+                                                    <span className="font-semibold text-ink">
+                                                        {formatCurrency(Math.abs(balance))}
                                                     </span>
-
-                                                </td>
-
-                                                <td className="px-5 py-4 text-right text-sm font-medium text-[#334155]">
-                                                    ₹ {Number(party.opening_balance).toLocaleString('en-IN', {
-                                                        minimumFractionDigits: 2,
-                                                    })}
-                                                </td>
-
-                                                <td className="px-5 py-4 text-right text-sm text-[#64748B]">
-                                                    ₹ {Number(party.credit_limit).toLocaleString('en-IN', {
-                                                        minimumFractionDigits: 2,
-                                                    })}
-                                                </td>
-
-                                            </tr>
-                                        ))
-                                    ) : (
-                                        <tr>
-
-                                            <td
-                                                colSpan={6}
-                                                className="px-5 py-16 text-center"
-                                            >
-
-                                                <p className="text-sm font-medium text-[#64748B]">
-                                                    No parties found
-                                                </p>
-
-                                                <Link
-                                                    href="/parties/create"
-                                                    className="mt-3 inline-block text-sm font-medium text-[#527D8A]"
-                                                >
-                                                    Create your first party
-                                                </Link>
-
-                                            </td>
-
-                                        </tr>
-                                    )}
-
-                                </tbody>
-
-                            </table>
-
-                        </div>
-
-                    </div>
-
+                                                    <span
+                                                        className={`ml-2 text-xs font-medium ${
+                                                            balance > 0 ? 'text-success' : 'text-warn'
+                                                        }`}
+                                                    >
+                                                        {balance > 0 ? 'To collect' : 'To pay'}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </td>
+                                        <Td right>{formatCurrency(Number(party.credit_limit))}</Td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
 
-            </div>
-        </>
+                <Pagination page={parties} />
+            </Card>
+        </AppLayout>
     );
 }

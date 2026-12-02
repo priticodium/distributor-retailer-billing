@@ -6,23 +6,71 @@
 @source '../**/*.js';
 @source '../**/*.tsx';
 
+/*
+ * VedaSetu brand theme — taken from vedasetu-solutions.vercel.app:
+ * deep navy ink, warm gold accents, warm off-white paper.
+ */
 @theme {
-    --font-sans:
-        'Instrument Sans',
-        ui-sans-serif,
-        system-ui,
-        sans-serif,
-        'Apple Color Emoji',
-        'Segoe UI Emoji',
-        'Segoe UI Symbol',
-        'Noto Color Emoji';
+    --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-serif: 'DM Serif Display', Georgia, 'Times New Roman', serif;
+
+    /* Navy — sidebar, primary buttons, headings */
+    --color-navy-950: #040f1f;
+    --color-navy-900: #071b34;
+    --color-navy-800: #0d2a4a;
+    --color-navy-700: #173a60;
+    --color-navy-600: #24507d;
+
+    /* Gold — accents, highlights, focus */
+    --color-gold-800: #7a5a2c;
+    --color-gold-700: #9a6b2b;
+    --color-gold-600: #a77733;
+    --color-gold-500: #c18a3d;
+    --color-gold-400: #edc16e;
+    --color-gold-300: #f2d08f;
+    --color-gold-200: #f6e3bd;
+
+    /* Warm neutrals */
+    --color-paper: #fbfaf7;
+    --color-cream-50: #fcf9f3;
+    --color-cream-100: #f6efe1;
+    --color-cream-200: #ecdcbf;
+
+    /* Text */
+    --color-ink: #071b34;
+    --color-ink-soft: #34445a;
+    --color-muted: #66768b;
+    --color-faint: #98a3b3;
+
+    /* Lines */
+    --color-line: #e8e1d5;
+    --color-line-soft: #f1ece3;
+    --color-line-strong: #d9cdb8;
+
+    /* Status */
+    --color-success: #2f7a55;
+    --color-success-50: #eaf4ee;
+    --color-warn: #b5653a;
+    --color-warn-50: #f9ede4;
+    --color-danger: #b3473f;
+    --color-danger-50: #f9e9e7;
+}
+
+@layer base {
+    body {
+        @apply bg-paper font-sans text-ink antialiased;
+    }
+
+    ::selection {
+        @apply bg-gold-200 text-navy-900;
+    }
 }
 
 @layer components {
     .input-field {
-        @apply w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-900 outline-none transition;
-        @apply placeholder:text-slate-400;
-        @apply hover:border-slate-300;
-        @apply focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10;
+        @apply w-full rounded-md border border-line bg-cream-50 px-2.5 py-2 text-xs text-ink outline-none transition;
+        @apply placeholder:text-faint;
+        @apply hover:border-line-strong;
+        @apply focus:border-gold-500 focus:bg-white focus:ring-2 focus:ring-gold-500/15;
     }
 }
