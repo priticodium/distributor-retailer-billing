@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+
+    'gstin' => [
+        'url' => env('GSTIN_API_URL', 'https://appyflow.in/api/verifyGST'),
+        'key' => env('GSTIN_API_KEY'),
+    ],
+
 ];
