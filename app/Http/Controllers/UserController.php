@@ -25,7 +25,7 @@ class UserController extends Controller
         $status = $request->query('status');
         $roleId = $request->integer('role') ?: null;
 
-        $users = User::with(['role:id,name,slug,is_system', 'business:id,name'])
+        $users = User::with(['role:id,name,slug,is_system', 'role.permissions:id,name', 'business:id,name'])
             ->when(! $actor->isSuperAdmin(), fn ($q) => $q->where('business_id', $actor->business_id))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
@@ -209,10 +209,13 @@ class UserController extends Controller
             'roles' => Role::availableTo($actor)
                 ->where('is_active', true)
                 ->when(! $actor->isSuperAdmin() && ! $actor->isOwner(), fn ($q) => $q->where('slug', '!=', Role::BUSINESS_OWNER))
-                ->with('business:id,name')
+                ->with(['business:id,name', 'permissions:id,name'])
                 ->orderByDesc('is_system')
                 ->orderBy('name')
                 ->get()
+                // Offer only roles the actor may assign.
+                ->filter(fn (Role $role) => $actor->canAssignRole($role))
+                ->values()
                 ->map(fn (Role $role) => [
                     'id' => $role->id,
                     'name' => $role->name,
@@ -262,7 +265,8 @@ class UserController extends Controller
             $allowed = Role::availableTo($actor)->whereKey($role->id)->exists()
                 && $role->is_active
                 && ($role->slug !== Role::BUSINESS_OWNER || ! $role->is_system || $actor->isOwner() || $actor->isSuperAdmin())
-                && ($role->is_system || $role->business_id === (int) $validated['business_id']);
+                && ($role->is_system || $role->business_id === (int) $validated['business_id'])
+                && $actor->canAssignRole($role);
 
             if (! $allowed) {
                 throw ValidationException::withMessages(['role_id' => 'You cannot assign this role.']);

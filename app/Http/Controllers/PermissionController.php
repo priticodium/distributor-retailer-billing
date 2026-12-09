@@ -8,6 +8,7 @@ use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -65,6 +66,15 @@ class PermissionController extends Controller
 
         $before = $role->permissions()->pluck('name')->all();
         $after = array_values(array_unique($validated['permissions']));
+
+        // A role editor may only add permissions they hold themselves.
+        $notHeld = $actor->ungrantablePermissions(array_diff($after, $before));
+
+        if ($notHeld) {
+            throw ValidationException::withMessages([
+                'permissions' => 'You cannot grant permissions you do not have: '.implode(', ', $notHeld).'.',
+            ]);
+        }
 
         $role->permissions()->sync(Permission::whereIn('name', $after)->pluck('id'));
 
