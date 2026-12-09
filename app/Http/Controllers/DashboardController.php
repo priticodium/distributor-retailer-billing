@@ -8,6 +8,7 @@ use App\Models\Party;
 use App\Models\Payment;
 use App\Support\InvoiceStatus;
 use Carbon\CarbonPeriod;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -17,9 +18,14 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request): Response|RedirectResponse
     {
         $businessId = Auth::user()->business_id;
+
+        // A platform Super Admin has no business, so no business dashboard.
+        if (! $businessId) {
+            return redirect()->route('users.index');
+        }
 
         $period = in_array($request->query('period'), ['daily', 'weekly', 'monthly'], true)
             ? $request->query('period')

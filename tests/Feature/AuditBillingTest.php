@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -58,7 +61,7 @@ class AuditBillingTest extends TestCase
         ]);
     }
 
-    private function invoice(array $attrs): \Illuminate\Testing\TestResponse
+    private function invoice(array $attrs): TestResponse
     {
         return $this->post('/invoices', [
             'type' => 'sales',
@@ -168,6 +171,11 @@ class AuditBillingTest extends TestCase
 
         $this->assertEquals($register['cgst'], $gstr1['cgst']);
         $this->assertEquals($register['sgst'], $gstr1['sgst']);
+
+        // The GST summary report uses the same split.
+        $summary = $this->get('/reports/gst')->assertOk()->viewData('page')['props']['outTotals'];
+        $this->assertEquals($register['cgst'], $summary['cgst']);
+        $this->assertEquals($register['sgst'], $summary['sgst']);
     }
 
     // Expected: an advance a customer paid before we started using the app
@@ -220,5 +228,103 @@ class AuditBillingTest extends TestCase
         } else {
             $this->addToAssertionCount(1);
         }
+    }
+
+    // Expected: one supplier can't enter the same bill number twice, and sales
+    // numbers stay unique across the business in the database itself (the
+    // B2 index change scopes only purchase numbers to the supplier).
+    public function test_bill_numbers_stay_unique_per_supplier_and_sales_numbers_per_business(): void
+    {
+        $supplier = $this->party(['party_type' => 'supplier']);
+        $bill = [
+            'type' => 'purchase',
+            'party_id' => $supplier->id,
+            'invoice_no' => 'INV-1',
+            'items' => [['item_name' => 'Goods', 'quantity' => 1, 'rate' => 100, 'tax_percent' => 0]],
+        ];
+
+        $this->invoice($bill)->assertSessionHasNoErrors();
+        $this->invoice($bill)->assertSessionHasErrors('invoice_no');
+
+        $customerA = $this->party(['party_type' => 'customer']);
+        $customerB = $this->party(['party_type' => 'customer']);
+        $sale = ['items' => [['item_name' => 'Goods', 'quantity' => 1, 'rate' => 100, 'tax_percent' => 0]]];
+        $this->invoice(['party_id' => $customerA->id, ...$sale])->assertSessionHasNoErrors();
+        $first = Invoice::where('type', 'sales')->sole();
+
+        $this->expectException(QueryException::class);
+        Invoice::create([
+            ...$first->only(['business_id', 'branch_id', 'user_id', 'type', 'invoice_no', 'invoice_date', 'price_mode']),
+            'party_id' => $customerB->id,
+        ]);
+    }
+
+    // Expected: saving the product form keeps stock movements made while it
+    // was open. Bug: update() wrote back the stock figure loaded with the
+    // form, so a sale saved in between was silently undone.
+    public function test_product_edit_does_not_overwrite_stock_sold_while_the_form_was_open(): void
+    {
+        $company = Company::create(['business_id' => $this->user->business_id, 'name' => 'Acme', 'code' => 'ACME']);
+        $product = $this->product(['company_id' => $company->id, 'stock' => 10, 'hsn_code' => '3401']);
+        $customer = $this->party();
+        $form = fn (array $attrs = []) => [
+            'company_id' => $company->id,
+            'name' => $product->name,
+            'code' => $product->code,
+            'hsn_code' => '3401',
+            'unit' => 'KG',
+            'price' => 100,
+            'purchase_price' => 50,
+            'tax_percent' => 18,
+            'stock' => 10,
+            ...$attrs,
+        ];
+        $sell = fn (float $qty) => $this->invoice([
+            'party_id' => $customer->id,
+            'items' => [['product_id' => $product->id, 'item_name' => $product->name, 'quantity' => $qty, 'rate' => 100, 'tax_percent' => 0]],
+        ])->assertSessionHasNoErrors();
+
+        // Form opened at 10, 3 sold meanwhile, saved with only the price changed.
+        $this->get("/products/{$product->id}/edit")->assertOk();
+        $sell(3);
+        $this->put("/products/{$product->id}", $form(['price' => 120, 'stock_loaded' => 10]))->assertSessionHasNoErrors();
+        $this->assertEquals(7, (float) $product->fresh()->stock);
+        $this->assertEquals(120, (float) $product->fresh()->price);
+
+        // Form opened at 7, 2 sold meanwhile, user adds 5 → 7 − 2 + 5 = 10.
+        $this->get("/products/{$product->id}/edit")->assertOk();
+        $sell(2);
+        $this->put("/products/{$product->id}", $form(['stock' => 12, 'stock_loaded' => 7]))->assertSessionHasNoErrors();
+        $this->assertEquals(10, (float) $product->fresh()->stock);
+
+        // No concurrent movement: the figure entered is saved as-is.
+        $this->get("/products/{$product->id}/edit")->assertOk();
+        $this->put("/products/{$product->id}", $form(['stock' => 4.5, 'stock_loaded' => 10]))->assertSessionHasNoErrors();
+        $this->assertEquals(4.5, (float) $product->fresh()->stock);
+
+        // Without stock_loaded (an older form or API client) the figure is saved as sent.
+        $this->put("/products/{$product->id}", $form(['stock' => 6]))->assertSessionHasNoErrors();
+        $this->assertEquals(6, (float) $product->fresh()->stock);
+    }
+
+    // Expected: "_" in a numbering prefix is a literal character. Bug:
+    // DocumentNumber escaped it as "\_" without an ESCAPE clause, which sqlite
+    // doesn't understand, so the last number was never found and "A_B/0001"
+    // was issued again.
+    public function test_document_number_prefix_with_underscore_keeps_counting(): void
+    {
+        $customer = $this->party();
+        $series = $this->user->business->seriesFor('sales');
+        $sale = ['party_id' => $customer->id, 'items' => [['item_name' => 'Goods', 'quantity' => 1, 'rate' => 10, 'tax_percent' => 0]]];
+
+        // A look-alike series ("_" would match the "X" as a wildcard).
+        $series->update(['prefix' => 'AXB', 'separator' => '/', 'include_year' => false, 'padding' => 4, 'start_number' => 9]);
+        $this->invoice($sale)->assertSessionHasNoErrors();
+
+        $series->update(['prefix' => 'A_B', 'start_number' => 1]);
+        $this->invoice($sale)->assertSessionHasNoErrors();
+        $this->invoice($sale)->assertSessionHasNoErrors();
+
+        $this->assertSame(['AXB/0009', 'A_B/0001', 'A_B/0002'], Invoice::orderBy('id')->pluck('invoice_no')->all());
     }
 }

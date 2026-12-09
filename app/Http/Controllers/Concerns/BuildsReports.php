@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Business;
 use App\Models\Party;
+use App\Support\Csv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -32,11 +34,20 @@ trait BuildsReports
             }
         };
 
-        [$fyStart] = $request->user()->business->financialYear();
+        [$fyStart] = $this->reportBusiness($request)->financialYear();
         $from = $parse($request->query('from')) ?? Carbon::parse($fyStart)->startOfDay();
         $to = $parse($request->query('to')) ?? now()->startOfDay();
 
         return $from->gt($to) ? [$to, $from] : [$from, $to];
+    }
+
+    /** The user's business; reports are per business, so 403 for an account without one (Super Admin). */
+    protected function reportBusiness(Request $request): Business
+    {
+        $business = $request->user()->business;
+        abort_unless($business, 403, 'Reports belong to a business. Sign in with a business account to view them.');
+
+        return $business;
     }
 
     /** Inclusive date range that also works when the column holds a time part (sqlite). */
@@ -54,7 +65,7 @@ trait BuildsReports
     /** Things every report page needs: export permission and the FY start month for date presets. */
     protected function meta(Request $request): array
     {
-        $business = $request->user()->business;
+        $business = $this->reportBusiness($request);
 
         return [
             'canExport' => $request->user()->can('reports.export'),
@@ -97,7 +108,7 @@ trait BuildsReports
      */
     protected function csv(string $name, array $headers, iterable $rows, ?array $footer = null): StreamedResponse
     {
-        $format = fn (array $row) => array_map(fn ($v) => is_float($v) ? number_format($v, 2, '.', '') : $v, $row);
+        $format = fn (array $row) => Csv::row(array_map(fn ($v) => is_float($v) ? number_format($v, 2, '.', '') : $v, $row));
 
         return response()->streamDownload(function () use ($headers, $rows, $footer, $format) {
             $out = fopen('php://output', 'w');

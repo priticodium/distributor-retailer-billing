@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Business;
+use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Csv;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -246,6 +249,70 @@ class AuditSecurityTest extends TestCase
         $this->assertTrue($owner->canAssignRole(Role::system('business_admin')));
     }
 
+    /**
+     * EXPECTED: the users.edit-only status change is a validation error, an
+     * edit that leaves status alone still works, and a users.delete holder
+     * may still change status through the form.
+     */
+    public function test_status_change_via_update_needs_users_delete(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        $editor = $this->userWithPermissions($owner->business, ['dashboard.view', 'users.view', 'users.edit'], 'User Editor');
+        // A user the editor may manage (role within their own access).
+        $cashier = $this->member('viewer', $owner->business);
+        $cashier->forceFill(['role_id' => $this->customRole($owner->business, 'Clerk', ['dashboard.view'])->id])->save();
+        $this->assertTrue($editor->canManage($cashier->fresh()));
+        $payload = fn (array $extra) => ['name' => 'Renamed', 'email' => $cashier->email, 'role_id' => $cashier->role_id, ...$extra];
+
+        $this->actingAs($editor)->put("/users/{$cashier->id}", $payload(['is_active' => false]))
+            ->assertSessionHasErrors('is_active');
+        $this->actingAs($editor)->put("/users/{$cashier->id}", $payload(['is_active' => true]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Renamed', $cashier->fresh()->name);
+
+        $this->actingAs($owner)->put("/users/{$cashier->id}", $payload(['is_active' => false]))
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($cashier->fresh()->is_active);
+    }
+
+    /**
+     * EXPECTED: editing a deactivated user without sending is_active keeps
+     * them deactivated (it used to default to true and reactivate them).
+     */
+    public function test_editing_a_user_without_is_active_keeps_their_status(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        $cashier = $this->member('cashier', $owner->business, ['is_active' => false]);
+        $cashier->forceFill(['is_active' => false])->save();
+
+        $this->actingAs($owner)->put("/users/{$cashier->id}", [
+            'name' => 'Still Off',
+            'email' => $cashier->email,
+            'role_id' => $cashier->role_id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('Still Off', $cashier->fresh()->name);
+        $this->assertFalse($cashier->fresh()->is_active, 'Editing a user without is_active reactivated them.');
+    }
+
+    /**
+     * EXPECTED: deactivating your own role is a validation error, but you
+     * can still deactivate a different role.
+     */
+    public function test_own_role_deactivation_is_a_validation_error_but_other_roles_can_be_deactivated(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        $editor = $this->userWithPermissions($owner->business, ['dashboard.view', 'roles.view', 'roles.edit'], 'Supervisor');
+        $other = $this->customRole($owner->business, 'Clerk', ['dashboard.view']);
+
+        $this->actingAs($editor)->put("/roles/{$editor->role_id}", ['name' => 'Supervisor', 'is_active' => false])
+            ->assertSessionHasErrors('is_active');
+
+        $this->actingAs($editor)->put("/roles/{$other->id}", ['name' => 'Clerk', 'is_active' => false])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($other->fresh()->is_active);
+    }
+
     // ── Authentication ───────────────────────────────────────────────────
 
     /**
@@ -305,6 +372,22 @@ class AuditSecurityTest extends TestCase
         ])->assertSessionHasErrors(['items.0.quantity', 'items.0.rate']);
     }
 
+    /** Quantity and rate within their own limits can still multiply past the amount column. */
+    public function test_invoice_total_that_would_overflow_is_rejected(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        $customer = $this->party($owner);
+
+        $this->actingAs($owner)->post('/invoices', [
+            'type' => 'sales',
+            'party_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'items' => [['item_name' => 'Gold', 'quantity' => 1000000, 'rate' => 99999999999.99, 'tax_percent' => 0]],
+        ])->assertSessionHasErrors('items');
+
+        $this->assertSame(0, Invoice::count());
+    }
+
     /**
      * EXPECTED: a malformed ?from= date on the activity log is ignored or
      * rejected (like the report pages do), not a 500 error.
@@ -338,5 +421,74 @@ class AuditSecurityTest extends TestCase
 
         $this->assertStringContainsString('1+2', $csv); // sanity: the party's row was exported
         $this->assertStringNotContainsString(',=1+2,', $csv, 'Formula cell exported unescaped (CSV injection).');
+    }
+
+    public function test_csv_escaping_leaves_numbers_alone(): void
+    {
+        $this->assertSame(
+            ["'=1+2", "'+cmd", "'-x", "'@SUM(A1)", "'\tx", "'\rx", '-12.50', '+5', '-3', -7, -1.5, 'Soap', '', null],
+            Csv::row(['=1+2', '+cmd', '-x', '@SUM(A1)', "\tx", "\rx", '-12.50', '+5', '-3', -7, -1.5, 'Soap', '', null]),
+        );
+    }
+
+    public function test_activity_log_csv_export_escapes_formula_cells(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        ActivityLog::record('profile_updated', '=HYPERLINK("http://evil.test")', $owner);
+
+        $csv = $this->actingAs($owner)->get('/activity-logs/export')->assertOk()->streamedContent();
+
+        $this->assertStringContainsString('HYPERLINK', $csv);
+        $this->assertStringNotContainsString(',"=HYPERLINK', $csv);
+        $this->assertStringNotContainsString(',=HYPERLINK', $csv);
+    }
+
+    public function test_activity_log_valid_date_filter_still_applies(): void
+    {
+        $owner = $this->member(Role::BUSINESS_OWNER);
+        ActivityLog::record('profile_updated', 'Old entry', $owner);
+        ActivityLog::query()->update(['created_at' => now()->subDays(10)]);
+
+        $csv = $this->actingAs($owner)->get('/activity-logs/export?from='.now()->subDay()->toDateString())->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('Old entry', $csv);
+
+        $csv = $this->actingAs($owner)->get('/activity-logs/export?from=2026-02-31')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Old entry', $csv);
+    }
+
+    public function test_login_lockout_applies_across_email_case_variants(): void
+    {
+        $this->member('cashier', null, ['email' => 'case@example.test']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['login' => 'case@example.test', 'password' => 'wrong'.$i]);
+        }
+
+        $this->post('/login', ['login' => ' CASE@Example.TEST ', 'password' => 'wrong-again'])
+            ->assertSessionHasErrors(['login' => 'Too many attempts. Try again in 15 minute(s).']);
+    }
+
+    // ── Super Admin without a business ───────────────────────────────────
+
+    /**
+     * EXPECTED: a platform Super Admin (no business) gets a clear 403 on
+     * business-only pages instead of a 500.
+     */
+    public function test_super_admin_without_business_gets_403_not_500_on_payments_and_reports(): void
+    {
+        $admin = User::factory()->superAdmin()->create(['business_id' => null]);
+        $this->actingAs($admin);
+
+        $this->get('/payments-in')->assertOk();
+        $this->get('/payments/create')->assertForbidden();
+        $this->post('/payments', ['type' => 'in', 'amount' => 10])->assertForbidden();
+        $this->get('/reports/register/sales')->assertForbidden();
+
+        $this->get('/sales')->assertOk();
+        $this->get('/invoices/create')->assertForbidden();
+        $this->post('/invoices', ['type' => 'sales'])->assertForbidden();
+        // Their landing page after sign-in sends them to user management.
+        $this->get('/dashboard')->assertRedirect('/users');
+        $this->get('/users')->assertOk();
     }
 }

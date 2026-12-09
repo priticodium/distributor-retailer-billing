@@ -38,11 +38,13 @@ class PartyController extends Controller
     {
         $validated = $request->validate(self::rules(), self::messages());
 
-        Party::create(self::prepare($validated));
+        $party = Party::create(self::prepare($validated));
 
+        // "Save & New" stays on a fresh form; plain "Save" goes to the list,
+        // so a second click can't create the same party twice.
         return redirect()
-            ->route('parties.create')
-            ->with('success', 'Party created successfully.');
+            ->route($request->boolean('and_new') ? 'parties.create' : 'parties.index')
+            ->with('success', "Party {$party->party_name} created successfully.");
     }
 
     /**

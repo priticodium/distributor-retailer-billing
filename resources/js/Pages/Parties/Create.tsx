@@ -99,7 +99,7 @@ export default function CreateParty() {
     const saveAndNew = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
-        post('/parties', {
+        post('/parties?and_new=1', {
             onSuccess: () => {
                 reset();
 
@@ -135,20 +135,28 @@ export default function CreateParty() {
             const name = d.trade_name || d.legal_name;
             const address = [d.address, d.state, d.pincode].filter(Boolean).join(', ');
 
+            // Never overwrite what the user already typed. PAN is part of the
+            // GSTIN itself, so it is always taken from the lookup.
+            const fillName = !!name && data.party_name.trim() === '';
+            const fillAddress = !!d.address && data.billing_address.trim() === '';
+            const kept = [name && !fillName && 'name', d.address && !fillAddress && 'address'].filter(Boolean);
+
             setData((prev) => ({
                 ...prev,
                 gstin,
-                party_name: name ?? prev.party_name,
+                party_name: fillName ? (name as string) : prev.party_name,
                 pan_number: d.pan || prev.pan_number,
-                billing_address: d.address ? address : prev.billing_address,
+                billing_address: fillAddress ? address : prev.billing_address,
             }));
 
-            const found = [name && 'name', d.address && 'address', 'PAN', d.state && 'state'].filter(Boolean).join(', ');
+            const found = [fillName && 'name', fillAddress && 'address', 'PAN', d.state && 'state'].filter(Boolean).join(', ');
+            const keptNote = kept.length ? ` Kept the ${kept.join(' and ')} you entered.` : '';
             setLookup({
                 tone: d.source === 'gst' && !d.sample ? 'success' : 'info',
                 message:
-                    result.message ??
-                    `Filled ${found}.${d.status ? ` GST status: ${d.status}.` : ''}${d.state && !d.address ? ` State: ${d.state}.` : ''}`,
+                    (result.message ??
+                        `Filled ${found}.${d.status ? ` GST status: ${d.status}.` : ''}${d.state && !d.address ? ` State: ${d.state}.` : ''}`) +
+                    keptNote,
             });
         } catch {
             setLookup({ tone: 'error', message: 'Could not reach the server. Please try again.' });

@@ -65,7 +65,7 @@ class PaymentController extends Controller
     public function create(Request $request): Response
     {
         $type = $request->query('type') === 'out' ? 'out' : 'in';
-        $businessId = Auth::user()->business_id;
+        $businessId = $this->business()->id;
 
         BankAccount::cashFor($businessId);
 
@@ -101,7 +101,7 @@ class PaymentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $business = Auth::user()->business;
+        $business = $this->business();
         $businessId = $business->id;
 
         $validated = $request->validate([
@@ -141,5 +141,17 @@ class PaymentController extends Controller
         return redirect()
             ->route($validated['type'] === 'in' ? 'payments-in.index' : 'payments-out.index')
             ->with('success', "Payment {$payment->payment_no} saved.");
+    }
+
+    /**
+     * The signed-in user's business. Payments belong to a business, so an
+     * account without one (a platform Super Admin) cannot record them.
+     */
+    private function business(): Business
+    {
+        $business = Auth::user()->business;
+        abort_unless($business, 403, 'Payments belong to a business. Sign in with a business account to record one.');
+
+        return $business;
     }
 }

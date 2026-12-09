@@ -300,19 +300,19 @@ export default function InvoiceCreate({ type, products, parties, nextNumber, tod
                     {err.items && <p className="px-4 pt-4 text-[13px] font-medium text-danger">{err.items}</p>}
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1000px]">
+                        <table className="w-full min-w-[960px]">
                             <thead>
                                 <tr className="border-b border-line bg-cream-50 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
                                     <th className="w-10 px-3 py-3">#</th>
                                     <th className="px-3 py-3">Item</th>
-                                    <th className="w-28 px-3 py-3">HSN</th>
+                                    <th className="w-24 px-3 py-3">HSN</th>
                                     <th className="w-24 px-3 py-3">Qty</th>
-                                    <th className="w-24 px-3 py-3">Unit</th>
+                                    <th className="w-20 px-3 py-3">Unit</th>
                                     <th className="w-32 px-3 py-3">Rate (₹)</th>
                                     <th className="w-24 px-3 py-3">Disc %</th>
-                                    <th className="w-28 px-3 py-3">GST</th>
-                                    <th className="w-36 px-3 py-3 text-right">Amount</th>
-                                    <th className="w-10 px-3 py-3" />
+                                    <th className="w-24 px-3 py-3">GST</th>
+                                    <th className="sticky right-10 z-10 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] w-32 bg-cream-50 px-3 py-3 text-right">Amount</th>
+                                    <th className="sticky right-0 z-10 w-10 bg-cream-50 px-3 py-3" />
                                 </tr>
                             </thead>
                             <tbody>
@@ -341,7 +341,7 @@ export default function InvoiceCreate({ type, products, parties, nextNumber, tod
                                             <input
                                                 type="number"
                                                 min="0"
-                                                step="any"
+                                                step="0.001"
                                                 value={item.quantity}
                                                 onChange={(e) => setItem(i, 'quantity', e.target.value)}
                                                 className={inputClass}
@@ -391,7 +391,7 @@ export default function InvoiceCreate({ type, products, parties, nextNumber, tod
                                                 ))}
                                             </select>
                                         </td>
-                                        <td className="px-3 py-3 pt-4 text-right text-[13px] font-semibold text-ink">
+                                        <td className="sticky right-10 z-10 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] bg-white px-3 py-3 pt-4 text-right text-[13px] font-semibold text-ink">
                                             {formatCurrency(totals.lines[i].amount + totals.lines[i].tax)}
                                             {totals.lines[i].discount > 0 && (
                                                 <span className="block text-[11px] font-normal text-success">
@@ -399,7 +399,7 @@ export default function InvoiceCreate({ type, products, parties, nextNumber, tod
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-3 py-3 pt-4">
+                                        <td className="sticky right-0 z-10 bg-white px-3 py-3 pt-4">
                                             {data.items.length > 1 && (
                                                 <button
                                                     type="button"

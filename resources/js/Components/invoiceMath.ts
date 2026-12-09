@@ -9,7 +9,13 @@ export interface LineInput {
 
 export type DiscountType = 'amount' | 'percent';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+// Rounds like PHP's round($n, 2): settle float noise to 15 significant digits,
+// then round half away from zero. Plain Math.round(n * 100) / 100 turns
+// 52.25 * 0.18 (9.405 → 9.404999…) into 9.40 where the server saves 9.41.
+const round2 = (n: number) => {
+    const scaled = Number((n * 100).toPrecision(15));
+    return (Math.sign(scaled) * Math.round(Math.abs(scaled))) / 100;
+};
 const num = (v: string | number | undefined) => (typeof v === 'number' ? v : parseFloat(v ?? '') || 0);
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
 

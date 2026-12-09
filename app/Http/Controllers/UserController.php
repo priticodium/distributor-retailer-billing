@@ -117,6 +117,11 @@ class UserController extends Controller
         // lock themselves out or quietly raise their own access.
         if ($isSelf) {
             unset($validated['role_id'], $validated['is_active'], $validated['business_id']);
+        } elseif ($validated['is_active'] !== $user->is_active && ! $actor->hasPermission('users.delete')) {
+            // Changing status is the toggle route's job, gated by users.delete.
+            throw ValidationException::withMessages([
+                'is_active' => 'You do not have permission to activate or deactivate users.',
+            ]);
         }
 
         if (blank($validated['password'] ?? null)) {
@@ -273,7 +278,9 @@ class UserController extends Controller
             }
         }
 
-        $validated['is_active'] = $request->boolean('is_active', true);
+        // On update a missing is_active keeps the current status, so an edit
+        // never silently reactivates a deactivated user.
+        $validated['is_active'] = $request->boolean('is_active', $user ? $user->is_active : true);
 
         return $validated;
     }

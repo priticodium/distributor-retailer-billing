@@ -5,12 +5,14 @@ namespace App\Support;
 use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\Payment;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * Works out whether each invoice is paid. Payments aren't linked to a
- * specific invoice, so each party's payments are applied to their opening
- * balance first and then to their invoices oldest-first.
+ * specific invoice, so each party's payments (plus any opening balance in
+ * their favour) are applied to their opening balance first and then to
+ * their invoices oldest-first.
  */
 class InvoiceStatus
 {
@@ -24,7 +26,7 @@ class InvoiceStatus
 
     /**
      * @param  string  $type  "sales" (settled by payments in) or "purchase" (payments out)
-     * @return Collection<int, array{id: int, invoice_no: string, party_id: int, party_name: ?string, invoice_date: \Illuminate\Support\Carbon, due_date: ?\Illuminate\Support\Carbon, total: float, paid: float, due: float, status: string}>
+     * @return Collection<int, array{id: int, invoice_no: string, party_id: int, party_name: ?string, invoice_date: Carbon, due_date: ?Carbon, total: float, paid: float, due: float, status: string}>
      */
     public static function for(int $businessId, string $type): Collection
     {
@@ -38,13 +40,16 @@ class InvoiceStatus
             ->pluck('total', 'party_id')
             ->map(fn ($v) => (float) $v);
 
-        // An opening balance in the same direction is the oldest debt.
+        // An opening balance in the same direction is the oldest debt. One in
+        // the opposite direction (e.g. a customer's advance) is credit that
+        // settles their invoices, as it nets off in the party's balance.
         Party::where('business_id', $businessId)
-            ->where('opening_balance_type', $openingType)
             ->where('opening_balance', '>', 0)
-            ->get(['id', 'opening_balance'])
-            ->each(function (Party $p) use ($credit) {
-                $credit[$p->id] = max(0, ($credit[$p->id] ?? 0) - (float) $p->opening_balance);
+            ->get(['id', 'opening_balance', 'opening_balance_type'])
+            ->each(function (Party $p) use ($credit, $openingType) {
+                $credit[$p->id] = $p->opening_balance_type === $openingType
+                    ? max(0, ($credit[$p->id] ?? 0) - (float) $p->opening_balance)
+                    : ($credit[$p->id] ?? 0) + (float) $p->opening_balance;
             });
 
         $today = now()->startOfDay();

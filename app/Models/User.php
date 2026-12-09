@@ -178,6 +178,21 @@ class User extends Authenticatable
     }
 
     /**
+     * The login normalised the way findByLogin() matches it (lowercased
+     * email, or the mobile's digits), for the sign-in lockout.
+     */
+    public static function throttleKey(string $login): string
+    {
+        $login = trim($login);
+
+        if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+            return mb_strtolower($login);
+        }
+
+        return static::normaliseMobile($login) ?? mb_strtolower($login);
+    }
+
+    /**
      * Mobile numbers are stored as digits only, so "+91 98765-43210"
      * and "919876543210" match the same account.
      */

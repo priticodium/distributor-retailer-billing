@@ -22,6 +22,9 @@ use Inertia\Response;
 
 class InvoiceController extends Controller
 {
+    /** Largest value the decimal(15,2) amount and total columns hold. */
+    private const MAX_AMOUNT = 9999999999999.99;
+
     public function index(Request $request, string $type): Response
     {
         $businessId = Auth::user()->business_id;
@@ -72,6 +75,7 @@ class InvoiceController extends Controller
     {
         $type = $request->query('type') === 'purchase' ? 'purchase' : 'sales';
         $business = Auth::user()->business;
+        abort_unless($business, 403, 'Invoices belong to a business. Sign in with a business account to create one.');
 
         Gate::authorize(self::module($type).'.create');
 
@@ -122,6 +126,7 @@ class InvoiceController extends Controller
     {
         $user = Auth::user();
         $business = $user->business;
+        abort_unless($business, 403, 'Invoices belong to a business. Sign in with a business account to create one.');
         $businessId = $business->id;
         $type = $request->input('type') === 'purchase' ? 'purchase' : 'sales';
 
@@ -130,19 +135,23 @@ class InvoiceController extends Controller
 
         $validated = $request->validate([
             'type' => ['required', 'in:sales,purchase'],
+            // Customers for sales, suppliers for purchases ("both" fits either).
             'party_id' => [
                 'required',
-                Rule::exists('parties', 'id')->where('business_id', $businessId),
+                Rule::exists('parties', 'id')->where('business_id', $businessId)
+                    ->whereIn('party_type', [$type === 'sales' ? 'customer' : 'supplier', 'both']),
             ],
             // Sales numbers come from the numbering series when saved;
-            // purchase numbers are the supplier's own bill number.
+            // purchase numbers are the supplier's own bill number, unique
+            // only for that supplier.
             'invoice_no' => $type === 'sales' ? ['nullable'] : [
                 'required',
                 'string',
                 'max:50',
                 Rule::unique('invoices')->where(fn ($q) => $q
                     ->where('business_id', $businessId)
-                    ->where('type', 'purchase')),
+                    ->where('type', 'purchase')
+                    ->where('party_id', $request->integer('party_id'))),
             ],
             'invoice_date' => ['required', 'date', $business->dateRule()],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
@@ -167,18 +176,22 @@ class InvoiceController extends Controller
             ],
             'items.*.item_name' => ['required', 'string', 'max:255'],
             'items.*.hsn_code' => ['nullable', 'string', 'max:10'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+            // Precision and size match the columns: quantity decimal(12,3), rate decimal(15,2).
+            'items.*.quantity' => ['required', 'numeric', 'decimal:0,3', 'gt:0', 'max:999999999.999'],
             'items.*.unit' => ['nullable', 'string', 'max:20'],
-            'items.*.rate' => ['required', 'numeric', 'min:0'],
+            'items.*.rate' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'items.*.tax_percent' => ['required', 'numeric', Rule::in(config('gst.rates'))],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ], [
             'party_id.required' => 'Please select a party.',
             'branch_id.required' => 'Please select a branch.',
-            'invoice_no.unique' => 'This invoice number is already used.',
+            'invoice_no.unique' => 'This bill number is already entered for this supplier.',
             'items.required' => 'Add at least one item.',
             'items.*.item_name.required' => 'Item name is required.',
             'items.*.quantity.gt' => 'Quantity must be more than 0.',
+            'items.*.quantity.decimal' => 'Quantity can have at most 3 decimal places.',
+            'items.*.rate.decimal' => 'Rate can have at most 2 decimal places.',
+            'party_id.exists' => $type === 'sales' ? 'Please select a customer.' : 'Please select a supplier.',
             'items.*.product_id.exists' => 'Pick an active product from your product list.',
             'items.*.discount_percent.max' => 'Discount cannot be more than 100%.',
             'discount.max' => 'Discount cannot be more than 100%.',
@@ -203,6 +216,12 @@ class InvoiceController extends Controller
             discount: (float) ($validated['discount'] ?? 0),
             discountType: $validated['discount_type'] ?? 'amount',
         );
+
+        // Quantity and rate are capped one by one, but their product can still
+        // overflow the decimal(15,2) amount and total columns.
+        if (max([$calc['total'], $calc['subtotal'] + $calc['tax'], ...array_column($calc['items'], 'amount')]) > self::MAX_AMOUNT) {
+            throw ValidationException::withMessages(['items' => 'The invoice total is too large. Split it into smaller invoices.']);
+        }
 
         $invoice = DB::transaction(function () use ($validated, $business, $branch, $user, $type, $calc, $placeOfSupply) {
             $invoiceNo = $validated['invoice_no'] ?? null;
@@ -330,7 +349,8 @@ class InvoiceController extends Controller
         $byProduct = [];
         foreach ($items as $index => $item) {
             if (! empty($item['product_id'])) {
-                $byProduct[$item['product_id']]['qty'] = ($byProduct[$item['product_id']]['qty'] ?? 0) + (float) $item['quantity'];
+                // Rounded to the column's 3 decimals so 0.1 + 0.2 is exactly 0.3.
+                $byProduct[$item['product_id']]['qty'] = round(($byProduct[$item['product_id']]['qty'] ?? 0) + (float) $item['quantity'], 3);
                 $byProduct[$item['product_id']]['index'] ??= $index;
             }
         }
@@ -345,7 +365,7 @@ class InvoiceController extends Controller
             $errors = [];
             foreach ($byProduct as $id => $row) {
                 $product = $products[$id];
-                if ($row['qty'] > (float) $product->stock) {
+                if ($row['qty'] > round((float) $product->stock, 3)) {
                     $errors["items.{$row['index']}.quantity"] = 'Only '.rtrim(rtrim(number_format((float) $product->stock, 3, '.', ''), '0'), '.')." {$product->unit} of {$product->name} in stock.";
                 }
             }

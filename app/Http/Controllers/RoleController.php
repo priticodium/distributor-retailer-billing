@@ -10,7 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -127,11 +127,19 @@ class RoleController extends Controller
             'is_active' => ['boolean'],
         ]);
 
+        // Built-in roles stay active; a business can't switch off a shared role.
+        $isActive = $role->is_system || $request->boolean('is_active', $role->is_active);
+
+        // Like deactivating your own account: switching off the role you are
+        // signed in with would lock out you and everyone else on it.
+        if (! $isActive && $role->id === $actor->role_id) {
+            throw ValidationException::withMessages(['is_active' => 'You cannot deactivate the role you are signed in with.']);
+        }
+
         $role->fill([
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
-            // Built-in roles stay active; a business can't switch off a shared role.
-            'is_active' => $role->is_system ? true : $request->boolean('is_active', true),
+            'is_active' => $isActive,
         ]);
 
         $changed = array_keys($role->getDirty());

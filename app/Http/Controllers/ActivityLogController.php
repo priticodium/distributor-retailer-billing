@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\Csv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -55,7 +56,7 @@ class ActivityLogController extends Controller
 
             $query->chunk(500, function ($logs) use ($out) {
                 foreach ($logs as $log) {
-                    fputcsv($out, [
+                    fputcsv($out, Csv::row([
                         $log->created_at->format('Y-m-d H:i:s'),
                         ActivityLog::EVENTS[$log->event] ?? $log->event,
                         $log->description,
@@ -63,7 +64,7 @@ class ActivityLogController extends Controller
                         $log->business?->name,
                         $log->ip_address,
                         UserController::device($log->user_agent),
-                    ]);
+                    ]));
                 }
             });
 
@@ -84,9 +85,24 @@ class ActivityLogController extends Controller
                 ->orWhere('ip_address', 'like', "%{$search}%")))
             ->when($request->filled('event'), fn ($q) => $q->where('event', $request->query('event')))
             ->when($request->integer('user'), fn ($q) => $q->where('user_id', $request->integer('user')))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->date('from')))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->date('to')))
+            // Malformed dates are ignored rather than a 500.
+            ->when($this->date($request, 'from'), fn ($q, $from) => $q->whereDate('created_at', '>=', $from))
+            ->when($this->date($request, 'to'), fn ($q, $to) => $q->whereDate('created_at', '<=', $to))
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /** A Y-m-d query value, or null when missing or malformed. */
+    private function date(Request $request, string $key): ?string
+    {
+        $value = $request->query($key);
+
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        [$y, $m, $d] = array_map('intval', explode('-', $value));
+
+        return checkdate($m, $d, $y) ? $value : null;
     }
 }
