@@ -1,0 +1,16 @@
+# Laravel queue worker for VedaSetu BizSuite (QUEUE_CONNECTION=database).
+# setup.sh fills in __APP_DIR__ and __APP_USER__.
+[Unit]
+Description=VedaSetu BizSuite queue worker
+After=network.target mysql.service
+
+[Service]
+User=__APP_USER__
+Group=www-data
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
