@@ -19,14 +19,11 @@ if (-not (Test-Path '.env.production')) {
 # A cached config would point at the local database instead.
 php artisan config:clear --env=production | Out-Null
 
-Write-Host 'Pending changes:' -ForegroundColor Cyan
-php artisan migrate:status --env=production
+Write-Host 'Updating the online database...' -ForegroundColor Cyan
+php artisan migrate --env=production --force
 if ($LASTEXITCODE -ne 0) {
-    Write-Host 'Could not reach the database. Check the host, user, password and that TiDB allows your IP.' -ForegroundColor Red
+    Write-Host 'Migration failed (see the error above). If it could not connect, check the host, user, password and that TiDB allows your IP.' -ForegroundColor Red
     exit 1
 }
-
-php artisan migrate --env=production --force
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host 'Online database is up to date.' -ForegroundColor Green
