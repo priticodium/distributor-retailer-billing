@@ -5,6 +5,7 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BankAccountController;
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\BusinessLogoController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GstReportController;
@@ -60,6 +61,9 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth', EnsureAccountIsActive::class])->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // Business logo, stored in the database (see BusinessLogoController).
+    Route::get('/business-logo/{business}', BusinessLogoController::class)->name('business.logo');
 
     // Own profile — every signed-in user.
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');

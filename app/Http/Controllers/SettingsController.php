@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\LogsChanges;
 use App\Models\ActivityLog;
 use App\Models\BankAccount;
 use App\Models\Business;
+use App\Models\BusinessLogo;
 use App\Models\DocumentSeries;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -94,11 +95,24 @@ class SettingsController extends Controller
 
         if ($request->hasFile('logo') || $request->boolean('remove_logo')) {
             $old = $b->logo_path;
-            $b->logo_path = $request->hasFile('logo')
-                ? $request->file('logo')->store("logos/{$b->id}", 'public')
-                : null;
 
-            if ($old && $old !== $b->logo_path) {
+            // Kept in the database, not on disk, so it survives on hosts
+            // without a persistent disk (Vercel, Render).
+            if ($request->hasFile('logo')) {
+                $file = $request->file('logo');
+                $bytes = $file->get();
+                BusinessLogo::updateOrCreate(
+                    ['business_id' => $b->id],
+                    ['mime' => $file->getMimeType(), 'data' => base64_encode($bytes)],
+                );
+                $b->logo_path = Business::DB_LOGO_PREFIX.substr(sha1($bytes), 0, 16);
+            } else {
+                BusinessLogo::whereKey($b->id)->delete();
+                $b->logo_path = null;
+            }
+
+            // A logo from before the move to the database is still a file.
+            if ($old && ! str_starts_with($old, Business::DB_LOGO_PREFIX)) {
                 Storage::disk('public')->delete($old);
             }
         }
