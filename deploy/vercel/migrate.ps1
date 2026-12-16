@@ -26,4 +26,9 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+# Permissions and built-in roles (sign-up needs the Business Owner role).
+# Safe to re-run: it brings them in line with config/permissions.php.
+php artisan db:seed --class=RoleSeeder --env=production --force
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
 Write-Host 'Online database is up to date.' -ForegroundColor Green

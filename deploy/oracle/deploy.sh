@@ -33,6 +33,8 @@ as_app npm run build
 
 echo "==> Migrating the database"
 as_app php artisan migrate --force
+# Keep the permission list and built-in roles current (safe to re-run).
+as_app php artisan db:seed --class=RoleSeeder --force
 
 echo "==> Caching config, routes and views"
 as_app php artisan optimize
