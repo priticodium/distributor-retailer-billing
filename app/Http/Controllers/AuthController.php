@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -50,7 +49,9 @@ class AuthController extends Controller
             'login.required' => 'Enter your email or mobile number.',
         ]);
 
-        $throttleKey = Str::lower(trim($request->input('login'))).'|'.$request->ip();
+        // Keyed on the login as findByLogin() reads it, so "98765 43210" and
+        // "9876543210" share one attempt counter.
+        $throttleKey = User::throttleKey($request->input('login')).'|'.$request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
             $minutes = (int) ceil(RateLimiter::availableIn($throttleKey) / 60);

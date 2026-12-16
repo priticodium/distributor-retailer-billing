@@ -164,9 +164,9 @@ class AccountsReportController extends Controller
                     }
                 }
                 $taxable = (float) $i->subtotal;
-                $withTax = $taxable + (float) $i->tax_amount;
-                // Bill discount is taken off the tax-inclusive total; only its pre-tax share reduces profit.
-                $discount = $withTax > 0 ? round((float) $i->discount * $taxable / $withTax, 2) : 0.0;
+                // The bill discount comes off the tax-inclusive total while GST
+                // stays charged in full, so the whole discount is a cost (as in P&L).
+                $discount = (float) $i->discount;
                 $profit = round($taxable - $discount - $cost, 2);
 
                 return [

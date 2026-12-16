@@ -10,7 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -74,7 +74,18 @@ class RoleController extends Controller
             ? Role::availableTo($actor)->find($validated['copy_from'])
             : null;
 
-        $role = DB::transaction(function () use ($actor, $validated, $slug, $source) {
+        // Copy only the permissions the creator holds themselves; never
+        // clone platform-wide (Super Admin) access.
+        $copied = [];
+        $skipped = [];
+
+        if ($source && $source->slug !== Role::SUPER_ADMIN) {
+            $sourcePermissions = $source->permissionNames();
+            $skipped = $actor->ungrantablePermissions($sourcePermissions);
+            $copied = array_values(array_diff($sourcePermissions, $skipped));
+        }
+
+        $role = DB::transaction(function () use ($actor, $validated, $slug, $copied) {
             $role = Role::create([
                 'business_id' => $actor->business_id,
                 'name' => $validated['name'],
@@ -84,12 +95,8 @@ class RoleController extends Controller
                 'is_active' => true,
             ]);
 
-            if ($source) {
-                $role->permissions()->sync(
-                    $source->slug === Role::SUPER_ADMIN
-                        ? []  // never clone platform-wide access
-                        : $source->permissions()->pluck('permissions.id')
-                );
+            if ($copied) {
+                $role->permissions()->sync(Permission::whereIn('name', $copied)->pluck('id'));
             }
 
             return $role;
@@ -97,9 +104,15 @@ class RoleController extends Controller
 
         ActivityLog::record('role_created', "Created role {$role->name}", $actor, $role);
 
+        $message = "Role {$role->name} created. Choose its permissions below.";
+
+        if ($skipped) {
+            $message .= ' '.count($skipped).' permission(s) you do not have were not copied.';
+        }
+
         return redirect()
             ->route('permissions.index', ['role' => $role->id])
-            ->with('success', "Role {$role->name} created. Choose its permissions below.");
+            ->with('success', $message);
     }
 
     public function update(Request $request, Role $role): RedirectResponse
@@ -114,11 +127,19 @@ class RoleController extends Controller
             'is_active' => ['boolean'],
         ]);
 
+        // Built-in roles stay active; a business can't switch off a shared role.
+        $isActive = $role->is_system || $request->boolean('is_active', $role->is_active);
+
+        // Like deactivating your own account: switching off the role you are
+        // signed in with would lock out you and everyone else on it.
+        if (! $isActive && $role->id === $actor->role_id) {
+            throw ValidationException::withMessages(['is_active' => 'You cannot deactivate the role you are signed in with.']);
+        }
+
         $role->fill([
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
-            // Built-in roles stay active; a business can't switch off a shared role.
-            'is_active' => $role->is_system ? true : $request->boolean('is_active', true),
+            'is_active' => $isActive,
         ]);
 
         $changed = array_keys($role->getDirty());

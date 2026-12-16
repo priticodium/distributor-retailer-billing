@@ -133,9 +133,24 @@ class ProductController extends Controller
     {
         $this->authorizeProduct($request, $product);
         $data = $this->validated($request, $product->business_id, $product);
+        // The form sends back the stock it was opened with (stock_loaded).
+        $loaded = $request->validate(['stock_loaded' => ['nullable', 'numeric']])['stock_loaded'] ?? null;
 
-        $product->fill($data);
-        $this->saveAndLog($product, 'product_updated', "Updated product {$product->code} - {$product->name}");
+        DB::transaction(function () use ($product, $data, $loaded) {
+            // Writing the form's stock figure as-is would undo sales and
+            // purchases saved while it was open, so only the user's own change
+            // (submitted − loaded) is applied on top of today's stock.
+            $current = (float) Product::whereKey($product->id)->lockForUpdate()->value('stock');
+            $product->stock = $current;
+            $product->syncOriginalAttribute('stock');
+            $loaded = $loaded ?? $current;
+            $data['stock'] = round((float) $data['stock'], 3) === round((float) $loaded, 3)
+                ? $current
+                : max(0, round($current + (float) $data['stock'] - (float) $loaded, 3));
+
+            $product->fill($data);
+            $this->saveAndLog($product, 'product_updated', "Updated product {$product->code} - {$product->name}");
+        });
 
         return redirect()->route('products.index')->with('success', "Product {$product->name} saved.");
     }

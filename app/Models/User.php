@@ -126,7 +126,39 @@ class User extends Authenticatable
         }
 
         // Only an owner can manage another owner.
-        return ! $other->isOwner() || $this->isOwner();
+        if ($other->isOwner()) {
+            return $this->isOwner();
+        }
+
+        // Nobody may manage (and so reset the password of) an account
+        // with access they don't have themselves.
+        return ! $other->role || $this->canAssignRole($other->role);
+    }
+
+    /**
+     * Of the given permissions, those this user may not hand out to a
+     * role or a user. Owners and Super Admins may hand out anything;
+     * everyone else only what they hold themselves.
+     *
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    public function ungrantablePermissions(array $permissions): array
+    {
+        if ($this->isSuperAdmin() || $this->isOwner()) {
+            return [];
+        }
+
+        return array_values(array_diff($permissions, $this->permissionNames()));
+    }
+
+    /**
+     * Whether this user may give someone the role: only when every
+     * permission of the role is one they hold themselves.
+     */
+    public function canAssignRole(Role $role): bool
+    {
+        return $this->ungrantablePermissions($role->permissionNames()) === [];
     }
 
     /**
@@ -143,6 +175,21 @@ class User extends Authenticatable
         $digits = preg_replace('/\D/', '', $login);
 
         return $digits === '' ? null : static::where('mobile', $digits)->first();
+    }
+
+    /**
+     * The login normalised the way findByLogin() matches it (lowercased
+     * email, or the mobile's digits), for the sign-in lockout.
+     */
+    public static function throttleKey(string $login): string
+    {
+        $login = trim($login);
+
+        if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+            return mb_strtolower($login);
+        }
+
+        return static::normaliseMobile($login) ?? mb_strtolower($login);
     }
 
     /**

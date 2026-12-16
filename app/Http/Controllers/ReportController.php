@@ -11,7 +11,6 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Support\InvoiceStatus;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -112,14 +111,22 @@ class ReportController extends Controller
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->where('invoices.business_id', $businessId)
             ->tap(fn ($q) => $this->between($q, 'invoices.invoice_date', $from, $to))
+            ->orderBy('invoice_items.id')
             ->get([
-                'invoices.type', 'invoices.igst as invoice_igst', 'invoice_items.hsn_code', 'invoice_items.item_name', 'invoice_items.unit',
+                'invoice_items.id', 'invoice_items.invoice_id', 'invoices.type', 'invoices.igst as invoice_igst',
+                'invoices.cgst as invoice_cgst', 'invoices.sgst as invoice_sgst',
+                'invoice_items.hsn_code', 'invoice_items.item_name', 'invoice_items.unit',
                 'invoice_items.quantity', 'invoice_items.tax_percent', 'invoice_items.amount', 'invoice_items.tax_amount',
-            ])
-            ->map(function ($i) {
+            ]);
+
+        // Split so each invoice's lines add up to the CGST/SGST on the invoice.
+        $lineCgst = Invoice::lineCgst($items);
+
+        $items = $items
+            ->map(function ($i) use ($lineCgst) {
                 $tax = (float) $i->tax_amount;
                 $inter = (float) $i->invoice_igst > 0;
-                $cgst = $inter ? 0.0 : round($tax / 2, 2);
+                $cgst = $inter ? 0.0 : $lineCgst[$i->id];
 
                 return [
                     'type' => $i->type,

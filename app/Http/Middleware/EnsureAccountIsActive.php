@@ -45,7 +45,9 @@ class EnsureAccountIsActive
 
         $response = $next($request);
 
-        if ($user) {
+        // Keep signed-in pages out of the browser cache. A response marked
+        // immutable (the versioned business logo) may be cached as it asks.
+        if ($user && ! $response->headers->hasCacheControlDirective('immutable')) {
             $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
             $response->headers->set('Pragma', 'no-cache');
         }

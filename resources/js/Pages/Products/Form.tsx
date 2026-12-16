@@ -48,6 +48,9 @@ export default function ProductForm({ product, companies, taxRates, defaultTaxRa
         purchase_price: product?.purchase_price != null ? String(product.purchase_price) : '',
         tax_percent: String(product?.tax_percent ?? defaultTaxRate),
         stock: product ? String(product.stock) : '0',
+        // The stock this form opened with: the server applies only the
+        // user's change, so sales saved meanwhile aren't undone.
+        stock_loaded: product ? String(product.stock) : '',
         low_stock_level: product?.low_stock_level != null ? String(product.low_stock_level) : '',
         add_another: false,
     });

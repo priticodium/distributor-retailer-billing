@@ -1,0 +1,19 @@
+# Installed or built by Vercel itself
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+
+# Never upload local secrets or data
+.env
+.env.*
+!.env.example
+*.log
+/database/*.sqlite
+
+# Not needed to run the site
+/tests
+/deploy
+/.claude
+TEST_REPORT.md

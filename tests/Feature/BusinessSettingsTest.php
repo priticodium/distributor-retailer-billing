@@ -120,15 +120,48 @@ class BusinessSettingsTest extends TestCase
         $this->post('/settings/business', ['name' => 'Acme', 'logo' => UploadedFile::fake()->image('logo.png', 200, 200)])
             ->assertSessionHasNoErrors();
 
-        $path = $this->business->fresh()->logo_path;
-        Storage::disk('public')->assertExists($path);
+        // Stored in the database (no disk needed) and served from a versioned URL.
+        $business = $this->business->fresh();
+        $this->assertStringStartsWith(Business::DB_LOGO_PREFIX, $business->logo_path);
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $url = $business->logoUrl();
+        $this->assertStringContainsString('/business-logo/'.$business->id.'?v=', $url);
+
+        $this->get($url)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Cache-Control', 'immutable, max-age=31536000, private');
+
+        // Another business can't fetch it.
+        $other = User::factory()->withRole()->create();
+        $this->actingAs($other)->get($url)->assertNotFound();
+        $this->actingAs($this->owner);
+
+        // A new logo gets a new URL, so cached copies aren't reused.
+        $this->post('/settings/business', ['name' => 'Acme', 'logo' => UploadedFile::fake()->image('new.png', 300, 300)]);
+        $this->assertNotSame($url, $this->business->fresh()->logoUrl());
 
         $this->post('/settings/business', ['name' => 'Acme', 'logo' => UploadedFile::fake()->create('x.pdf', 10)])
             ->assertSessionHasErrors('logo');
 
         $this->post('/settings/business', ['name' => 'Acme', 'remove_logo' => true])->assertSessionHasNoErrors();
         $this->assertNull($this->business->fresh()->logo_path);
-        Storage::disk('public')->assertMissing($path);
+        $this->assertNull($this->business->fresh()->logoUrl());
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_a_logo_saved_on_disk_before_still_shows_and_is_cleaned_up(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('logos/old.png', 'png-bytes');
+        $this->business->forceFill(['logo_path' => 'logos/old.png'])->save();
+
+        $this->assertStringEndsWith('logos/old.png', $this->business->fresh()->logoUrl());
+
+        $this->post('/settings/business', ['name' => 'Acme', 'logo' => UploadedFile::fake()->image('logo.png', 200, 200)])
+            ->assertSessionHasNoErrors();
+
+        Storage::disk('public')->assertMissing('logos/old.png');
     }
 
     public function test_settings_changes_are_logged_with_old_and_new_values(): void

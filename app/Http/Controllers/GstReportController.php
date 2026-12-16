@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\BuildsReports;
+use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -225,7 +226,7 @@ class GstReportController extends Controller
     {
         $states = config('gst.states');
 
-        return InvoiceItem::query()
+        $lines = InvoiceItem::query()
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->leftJoin('parties', 'parties.id', '=', 'invoices.party_id')
             ->where('invoices.business_id', $businessId)
@@ -236,14 +237,20 @@ class GstReportController extends Controller
             ->orderBy('invoice_items.id')
             ->get([
                 'invoice_items.id', 'invoice_items.invoice_id', 'invoices.invoice_no', 'invoices.invoice_date', 'invoices.total as invoice_total',
-                'invoices.place_of_supply', 'invoices.igst as invoice_igst', 'parties.party_name', 'parties.gstin',
+                'invoices.place_of_supply', 'invoices.igst as invoice_igst', 'invoices.cgst as invoice_cgst', 'invoices.sgst as invoice_sgst',
+                'parties.party_name', 'parties.gstin',
                 'invoice_items.item_name', 'invoice_items.hsn_code', 'invoice_items.unit', 'invoice_items.quantity',
                 'invoice_items.tax_percent', 'invoice_items.amount', 'invoice_items.tax_amount',
-            ])
-            ->map(function ($i) use ($states) {
+            ]);
+
+        // Split so each invoice's lines add up to the CGST/SGST on the invoice.
+        $lineCgst = Invoice::lineCgst($lines);
+
+        return $lines
+            ->map(function ($i) use ($states, $lineCgst) {
                 $tax = (float) $i->tax_amount;
                 $inter = (float) $i->invoice_igst > 0;
-                $cgst = $inter ? 0.0 : round($tax / 2, 2);
+                $cgst = $inter ? 0.0 : $lineCgst[$i->id];
                 $pos = $i->place_of_supply ?: ($i->gstin ? substr($i->gstin, 0, 2) : null);
 
                 return [

@@ -137,9 +137,24 @@ class Business extends Model
         return $this->branches()->where('is_active', true)->orderByDesc('is_default')->orderBy('id')->first();
     }
 
+    /** logo_path value for a logo kept in business_logos: "db:" + a version hash. */
+    public const DB_LOGO_PREFIX = 'db:';
+
     public function logoUrl(): ?string
     {
-        return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
+        if (! $this->logo_path) {
+            return null;
+        }
+
+        // Logos uploaded before they moved into the database are still on disk.
+        if (! str_starts_with($this->logo_path, self::DB_LOGO_PREFIX)) {
+            return Storage::disk('public')->url($this->logo_path);
+        }
+
+        return route('business.logo', [
+            'business' => $this->id,
+            'v' => substr($this->logo_path, strlen(self::DB_LOGO_PREFIX)),
+        ]);
     }
 
     public function stateName(): ?string

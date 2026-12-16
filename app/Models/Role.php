@@ -62,6 +62,20 @@ class Role extends Model
             ->when(! $user->isSuperAdmin(), fn ($q) => $q->where('slug', '!=', self::SUPER_ADMIN));
     }
 
+    /**
+     * @return list<string>
+     */
+    public function permissionNames(): array
+    {
+        if ($this->slug === self::SUPER_ADMIN && $this->is_system) {
+            return Permission::catalogue();
+        }
+
+        return $this->relationLoaded('permissions')
+            ? $this->permissions->pluck('name')->all()
+            : $this->permissions()->pluck('name')->all();
+    }
+
     public static function system(string $slug): ?self
     {
         return static::where('is_system', true)->where('slug', $slug)->first();
