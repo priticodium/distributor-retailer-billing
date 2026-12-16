@@ -14,7 +14,7 @@ This runs the app on Vercel and its database on **TiDB Cloud Starter**, a free M
 
 1. Sign up at <https://tidbcloud.com> (free, no card).
 2. Click **Create Cluster** → **Starter**.
-   - **Region:** pick the one closest to you. Use **Mumbai (ap-south-1)** if it's listed, otherwise **Singapore (ap-southeast-1)**.
+   - **Region:** **Singapore (ap-southeast-1)**. Mumbai isn't offered for Starter, and `vercel.json` runs the app in Singapore to match.
    - **Spending limit:** keep it at **0**. The database then stays free; if the free monthly quota ever runs out, it slows down instead of charging you.
 3. When it's ready, open the cluster and click **Connect**:
    - **Connect With:** *General*.
@@ -76,7 +76,7 @@ Vercel deploys your repository's **default branch (`master`)** as the live site.
 
 ### Match your other site
 - **PHP runtime version:** `vercel.json` uses `vercel-php@0.7.3`. If your vedasetu-solutions project's `vercel.json` uses a different `vercel-php@…` version that works for you, use the same one here.
-- **Region:** `vercel.json` runs the app in Mumbai (`bom1`). If your TiDB cluster is in Singapore, change `"regions": ["bom1"]` to `["sin1"]`. The app and its database should be in the same region, or every page waits on the round trip.
+- **Region:** `vercel.json` runs the app in Singapore (`sin1`), next to the TiDB cluster. If you ever move the database to another region, change `"regions"` to match: the app and its database should be in the same region, or every page waits on the round trip.
 
 ## 5. Check it works
 
